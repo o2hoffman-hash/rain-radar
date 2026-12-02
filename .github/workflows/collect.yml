@@ -1,0 +1,55 @@
+name: collect IMS data
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # station rain
+    - cron: "7 */3 * * *"    # IMS town forecasts
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "obs / fc / both"
+        default: both
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare data branch
+        run: |
+          git config user.name "rain-bot"
+          git config user.email "rain-bot@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --depth=1 origin data
+            git worktree add d FETCH_HEAD
+            cd d && git checkout -B data
+          else
+            git worktree add --detach d
+            cd d && git checkout --orphan data && git rm -rfq . || true
+          fi
+
+      - name: Station rain
+        if: github.event.schedule == '*/10 * * * *' || github.event.inputs.mode == 'obs' || github.event.inputs.mode == 'both'
+        run: python3 collect.py obs d
+
+      - name: IMS town forecasts
+        if: github.event.schedule == '7 */3 * * *' || github.event.inputs.mode == 'fc' || github.event.inputs.mode == 'both'
+        run: python3 collect.py fc d
+
+      - name: Commit
+        run: |
+          cd d
+          git add -A
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -qm "data $(date -u +%Y-%m-%dT%H:%M)"
+          for i in 1 2 3; do git push -q origin data && exit 0; sleep 5; git pull -q --rebase origin data || true; done
+          exit 1

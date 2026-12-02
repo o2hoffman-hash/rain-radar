@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Collect open IMS (Israel Meteorological Service) data for the rain-radar page.
+
+  python collect.py obs <outdir>   # station rain (every ~10 min)
+  python collect.py fc  <outdir>   # IMS hourly forecast per town (every ~3 h)
+
+Data source: Israel Meteorological Service (ims.gov.il). IMS is not responsible
+for the data and is not a party to its publication.
+"""
+import gzip, json, math, os, sys, time, urllib.request
+from datetime import datetime, timedelta, timezone
+
+BASE = "https://ims.gov.il/he"
+UA = {"User-Agent": "rain-radar personal page (github actions)", "Accept": "application/json"}
+
+
+def get(path, tries=3):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(BASE + path, headers=UA)
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return json.loads(r.read().decode("utf-8"))["data"]
+        except Exception as e:  # noqa
+            if i == tries - 1:
+                raise
+            time.sleep(5 * (i + 1))
+
+
+def num(v):
+    try:
+        f = float(v)
+        return None if math.isnan(f) else f
+    except (TypeError, ValueError):
+        return None
+
+
+def wjson(path, obj, gz=False):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if gz:
+        data = gzip.compress(data)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def rjson(path, default):
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        if path.endswith(".gz"):
+            raw = gzip.decompress(raw)
+        return json.loads(raw)
+    except Exception:
+        return default
+
+
+# ---------------------------------------------------------------- stations
+def collect_obs(out):
+    meta = {}
+    for param in get("/all_observation_stations_data/").values():
+        for s in param.values():
+            meta.setdefault(s["sid"], {"name": s["name"], "lat": num(s["lat"]), "lon": num(s["lon"]), "alt": num(s.get("hight"))})
+
+    d = get("/hourly_observations_full")
+    m = d["hourly_observations_map"]
+    times = sorted(m)
+    latest = {}
+    for t in times:                      # later times overwrite earlier ones
+        for sid, v in m[t].items():
+            if v.get("R24") is not None or v.get("Rain") is not None:
+                latest[sid] = (t, v)
+
+    stations = []
+    for sid, (t, v) in latest.items():
+        mt = meta.get(sid)
+        if not mt or mt["lat"] is None:
+            continue
+        stations.append({
+            "id": int(sid), "name": mt["name"], "lat": mt["lat"], "lon": mt["lon"], "alt": mt["alt"],
+            "t": t,  # Israel standard time (UTC+2)
+            "r10": num(v.get("Rain")), "r1": num(v.get("R01")), "r3": num(v.get("R03")),
+            "r6": num(v.get("R06")), "r12": num(v.get("R12")), "r24": num(v.get("R24")), "r48": num(v.get("R48")),
+        })
+    stations.sort(key=lambda s: s["id"])
+    wjson(f"{out}/latest_obs.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                       "time_zone": "IST (UTC+2)", "stations": stations})
+
+    # hourly archive: sum 10-minute Rain into the hour it ends in, per station
+    hourly = {}
+    for sid, ch in d.get("hourly_observations_charts", {}).items():
+        series = ((ch or {}).get("parameters") or {}).get("Rain", {}).get("times") or {}
+        for ts, val in series.items():
+            r = num(val)
+            if r is None:
+                continue
+            # 10-min value stamped at end of interval: 12:10..13:00 -> hour "12"
+            dt = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S") - timedelta(minutes=10)
+            key = dt.strftime("%Y-%m-%d %H")
+            h = hourly.setdefault(key, {}).setdefault(sid, [0.0, 0])
+            h[0] += r
+            h[1] += 1
+    by_month = {}
+    for key, sts in hourly.items():
+        for sid, (tot, n) in sts.items():
+            if n == 6:  # only complete hours
+                by_month.setdefault(key[:7], {}).setdefault(sid, {})[key[8:]] = round(tot, 1)
+    for month, sts in by_month.items():
+        path = f"{out}/obs_hourly/{month}.json"
+        arc = rjson(path, {"note": "mm per hour, key 'DD HH' = hour starting HH, Israel standard time", "stations": {}})
+        for sid, hrs in sts.items():
+            arc["stations"].setdefault(sid, {}).update(hrs)
+        wjson(path, arc)
+    print(f"obs: {len(stations)} stations, latest {times[-1] if times else '-'}")
+
+
+# ---------------------------------------------------------------- forecasts
+def collect_fc(out):
+    first = get("/city_portal/1")
+    locs = first["locations"]
+    result, issued = [], None
+    for lid, li in locs.items():
+        try:
+            d = first if lid == "1" else get(f"/city_portal/{lid}")
+        except Exception as e:  # skip a town that fails, keep going
+            print("skip", lid, e)
+            continue
+        hrs = []
+        for day in sorted(d.get("forecast_data", {})):
+            for hh, v in sorted((d["forecast_data"][day].get("hourly") or {}).items()):
+                hrs.append([v.get("forecast_time", f"{day} {hh}:00")[:16], num(v.get("rain")), num(v.get("rain_chance"))])
+                issued = issued or v.get("created")
+        result.append({"id": int(lid), "name": li.get("name"), "lat": num(li.get("lat")), "lon": num(li.get("lon")), "h": hrs})
+        time.sleep(0.4)
+    stamp = datetime.now(timezone.utc)
+    obj = {"updated": stamp.isoformat(timespec="seconds"), "issued": issued,
+           "time_zone": "Israel local time", "fields": ["time", "rain_mm", "rain_chance_pct"], "locations": result}
+    wjson(f"{out}/ims_fc.json", obj)
+    wjson(f"{out}/ims_fc_archive/{stamp:%Y-%m}/{stamp:%Y-%m-%d_%H}.json.gz", obj, gz=True)
+    print(f"fc: {len(result)} towns, issued {issued}")
+
+
+if __name__ == "__main__":
+    mode, out = sys.argv[1], sys.argv[2]
+    {"obs": collect_obs, "fc": collect_fc}[mode](out)
