@@ -406,11 +406,11 @@ function drawTempMap(){
    const lo=lo0+(x+.5)/W*(lo1-lo0);let sw=0,sv=0,dmin=1e9;
    for(const p of pts){const dx=(lo-p[1])*kx,dy=la-p[0],d2=dx*dx+dy*dy;if(d2<dmin)dmin=d2;const w=1/(d2*d2+1e-9);sw+=w;sv+=w*p[2]}
    const dkm=Math.sqrt(dmin)*111;if(dkm>22)continue;
-   const c=tRGB(sv/sw),i=(y*W+x)*4;img.data[i]=c[0];img.data[i+1]=c[1];img.data[i+2]=c[2];img.data[i+3]=Math.round(150*Math.min(1,(22-dkm)/6));
+   const c=tRGB(sv/sw),i=(y*W+x)*4;img.data[i]=c[0];img.data[i+1]=c[1];img.data[i+2]=c[2];img.data[i+3]=Math.round(205*Math.min(1,(22-dkm)/6));
   }
  }
  ctx.putImageData(img,0,0);
- tLayer=L.imageOverlay(cv.toDataURL(),TB,{opacity:.85,zIndex:5,attribution:'השירות המטאורולוגי'}).addTo(map);
+ tLayer=L.imageOverlay(cv.toDataURL(),TB,{opacity:1,zIndex:5,attribution:'השירות המטאורולוגי'}).addTo(map);
  tLayer.getElement&&tLayer.getElement()&&(tLayer.getElement().style.imageRendering='auto');
 }
 $('tScale').style.gridTemplateColumns='repeat(9,minmax(0,1fr))';
