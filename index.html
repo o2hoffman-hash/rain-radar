@@ -277,7 +277,7 @@ async function loadObs(){
  try{
   obs=await (await fetch(DATA+'latest_obs.json',{cache:'no-store'})).json();
   drawStations();if(typeof drawWind==='function')drawWind();
-  if(saved.pt&&$('sheet').classList.contains('open'))renderObs(saved.pt[0],saved.pt[1]);
+  if(saved.pt&&$('sheet').classList.contains('open')){renderObs(saved.pt[0],saved.pt[1]);if(typeof renderTemp==='function'){renderTemp(saved.pt[0],saved.pt[1]);renderWind(saved.pt[0],saved.pt[1])}}
  }catch(e){obs=null}
 }
 $('stP').onchange=e=>{per=e.target.value;saved.per=per;save();drawStations()};
