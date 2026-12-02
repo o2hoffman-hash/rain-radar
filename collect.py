@@ -111,6 +111,26 @@ def collect_obs(out):
             arc["stations"].setdefault(sid, {}).update(hrs)
         wjson(path, arc)
     print(f"obs: {len(stations)} stations, latest {times[-1] if times else '-'}")
+    try:
+        collect_alerts(out)
+    except Exception as e:  # warnings must never break the station update
+        print("alerts failed", e)
+
+
+def collect_alerts(out):
+    a = get("/ims_alerts")
+    types = {k: v.get("name") for k, v in ((a.get("warnings_metadata") or {}).get("ims_warning_type") or {}).items()}
+    alerts = []
+    for x in a.get("alerts") or []:
+        text = " ".join((x.get("full_he") or "").split())
+        if not text:
+            continue
+        alerts.append({"sev": int(x.get("severity_id") or 0), "type": types.get(str(x.get("warning_type_id"))),
+                       "from": x.get("valid_from"), "to": x.get("valid_to"), "sent": x.get("sent"), "text": text})
+    alerts.sort(key=lambda z: (-z["sev"], z["to"] or ""))
+    wjson(f"{out}/alerts.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                  "time_zone": "Israel local time", "alerts": alerts})
+    print(f"alerts: {len(alerts)}")
 
 
 # ---------------------------------------------------------------- forecasts
