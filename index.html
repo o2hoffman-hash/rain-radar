@@ -67,6 +67,9 @@ td.n,th.n{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
 a{color:var(--rain)}
 .err{color:#ff8a8a}
 .stn{display:flex;align-items:center;justify-content:center;border-radius:50%;font:700 11px/1 Heebo,sans-serif;color:#06121c;border:1.5px solid rgba(255,255,255,.85);box-shadow:0 1px 3px rgba(0,0,0,.5)}
+.wnd{display:flex;align-items:center;justify-content:center;font:700 10px/1 Heebo,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
+.wnd svg{position:absolute;inset:0}
+.sea-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.sea-row:last-child{border:0}
 .stn.dry{background:rgba(200,210,220,.55);color:transparent;border-color:rgba(255,255,255,.6)}
 #alerts{position:fixed;z-index:620;top:calc(62px + env(safe-area-inset-top,0px));inset-inline-end:10px;width:min(360px,calc(100vw - 20px))}
 #alBtn{width:100%;min-height:40px;border-radius:12px;font-weight:700;text-align:start;color:#1a1200;border:0;box-shadow:0 2px 8px rgba(0,0,0,.4)}
@@ -99,6 +102,7 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <label>מכ"ם <select id="src"><option value="ims">השירות המטאורולוגי</option><option value="rv">RainViewer (אזורי)</option><option value="off">כבוי</option></select></label>
  <label>שקיפות <input id="op" type="range" min="20" max="100" value="75"></label>
  <label>גשם בתחנות <select id="stP"><option value="off">כבוי</option><option value="r1">שעה אחרונה</option><option value="r3">3 שעות</option><option value="r24">24 שעות</option><option value="r48">48 שעות</option></select></label>
+ <label>רוח בתחנות <select id="wOn"><option value="0">כבוי</option><option value="1">מוצג</option></select></label>
  <label>אזהרות השמ"ט <select id="alOn"><option value="1">מוצג</option><option value="0">מוסתר</option></select></label>
 </div>
 <div id="hint" class="glass hint">לחץ על נקודה במפה לתחזית ולנתונים</div>
@@ -135,9 +139,22 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <table style="margin-top:8px"><thead><tr><th>מודל</th><th class="n">24 ש'</th><th class="n">48 ש'</th><th class="n">72 ש'</th><th class="n">הטיה*</th></tr></thead><tbody id="rows"></tbody></table>
  <div class="mute" style="font-size:12px;margin-top:4px">* הטיה בכמות בבדיקה מול 6 תחנות, עונת 2024/25, תחזית יום מראש. מינוס = חזה פחות ממה שירד. "—" = לא נבדק.</div>
 
+ <h2>רוח</h2>
+ <div id="windNow" class="mute"></div>
+ <div class="big"><div><b id="w24" style="color:#9fe0b0">—</b> <span class="mute">קמ"ש רוח מרבית (24 ש')</span></div><div><b id="g24" style="color:var(--hot)">—</b> <span class="mute">משבים</span></div></div>
+ <div class="fig"><svg id="chWind"></svg></div>
+ <div class="legend"><span><span class="dot" style="background:#9fe0b0"></span>רוח, קמ"ש</span><span><span class="dot" style="background:var(--hot)"></span>משבים</span><span id="wSrc"></span></div>
+
+ <div id="seaBox" hidden>
+  <h2 id="seaTitle">מצב הים</h2>
+  <div id="seaIms"></div>
+  <div class="fig" id="seaFig"><svg id="chSea"></svg></div>
+  <div class="legend" id="seaLeg"><span><span class="dot" style="background:#5ec8e5"></span>גובה גל, מטר (Open-Meteo)</span><span><span class="dot" style="background:#c9b6ff"></span>גלי בסיס (swell)</span></div>
+ </div>
+
  <div class="foot">
   מכ"ם, נתוני תחנות ותחזית ליישובים: <a href="https://ims.gov.il/he" target="_blank" rel="noopener">השירות המטאורולוגי</a>. השירות המטאורולוגי אינו אחראי למידע ואינו צד לפרסומו.<br>
-  מכ"ם אזורי: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Weather data by RainViewer</a> · מודלים: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (ECMWF, DWD, NOAA, Météo-France, UK Met Office, JMA, ECCC, CMA) · תצ"א: Esri · מפה: OpenStreetMap<br>
+  מכ"ם אזורי: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Weather data by RainViewer</a> · מודלים, רוח וגלים: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (ECMWF, DWD, NOAA, Météo-France, UK Met Office, JMA, ECCC, CMA) · תצ"א: Esri · מפה: OpenStreetMap<br>
   <span class="pw"><img src="anomaly-mark-white.png" alt="" width="18" height="17">Powered by Anomaly Corporation</span>
  </div>
 </section>
@@ -251,7 +268,7 @@ function drawStations(){
 async function loadObs(){
  try{
   obs=await (await fetch(DATA+'latest_obs.json',{cache:'no-store'})).json();
-  drawStations();
+  drawStations();if(typeof drawWind==='function')drawWind();
   if(saved.pt&&$('sheet').classList.contains('open'))renderObs(saved.pt[0],saved.pt[1]);
  }catch(e){obs=null}
 }
@@ -280,7 +297,7 @@ $('alOn').onchange=e=>{alShow=e.target.value==='1';saved.al=e.target.value;save(
 loadAlerts();setInterval(loadAlerts,5*60e3);
 
 /* ---------------- point panel ---------------- */
-let marker=null,imsFc=null,lastOpen=0;
+let marker=null,imsFc=null,lastOpen=0,lastLoc=null,coasts=null;
 const km=(a,b,c,d)=>{const R=6371,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return R*Math.hypot(x,y)};
 const f1=v=>v==null?'—':(+v).toFixed(1);
 function renderObs(lat,lon){
@@ -299,7 +316,8 @@ async function renderIms(lat,lon){
  const h=loc.h.filter(r=>r[0].replace(' ','T').slice(0,13)>=nowS).slice(0,48);
  $('i24').textContent=h.slice(0,24).reduce((a,r)=>a+(r[1]||0),0).toFixed(1);
  $('ip').textContent=h.length?Math.max(...h.slice(0,24).map(r=>r[2]||0))+'%':'—';
- charts.ims={times:h.map(r=>r[0].replace(' ','T')),med:h.map(r=>r[1]||0),lo:null,hi:null,prob:h.map(r=>r[2])};draw('chIms');
+ charts.chIms={times:h.map(r=>r[0].replace(' ','T')),med:h.map(r=>r[1]||0),lo:null,hi:null,prob:h.map(r=>r[2])};draw('chIms');
+ lastLoc=loc;
  return loc;
 }
 
@@ -337,7 +355,74 @@ async function renderModels(lat,lon){
  const ec=series.find(m=>m.k==='ecmwf_ifs');$('e24').textContent=ec?sum(ec.v,24).toFixed(1):'—';
  $('p24').textContent=p24==null?'—':p24+'%';
  $('rows').innerHTML=series.map(m=>`<tr><td><span class="dot" style="background:${m.c}"></span>${esc(m.n)}</td><td class="n">${sum(m.v,24).toFixed(1)}</td><td class="n">${sum(m.v,48).toFixed(1)}</td><td class="n">${sum(m.v,72).toFixed(1)}</td><td class="n mute">${esc(m.b)}</td></tr>`).join('');
- charts.mod={times:times.slice(0,48),med:avg.slice(0,48),lo:lo.slice(0,48),hi:hi.slice(0,48),prob:prob&&prob.slice(0,48)};draw('chMod');
+ charts.chMod={times:times.slice(0,48),med:avg.slice(0,48),lo:lo.slice(0,48),hi:hi.slice(0,48),prob:prob&&prob.slice(0,48)};draw('chMod');
+}
+
+/* ---------------- wind layer (stations) ---------------- */
+let wLayer=L.layerGroup(),wShow=saved.w==='1';$('wOn').value=wShow?'1':'0';
+const windCol=k=>k>=50?'#e10a12':k>=35?'#ff7d01':k>=25?'#ffcf00':k>=15?'#7cff21':'#7fb8ff';
+function drawWind(){
+ wLayer.clearLayers();
+ if(!wShow||!obs){map.removeLayer(wLayer);return}
+ for(const s of obs.stations){
+  if(s.ws==null||s.wd==null)continue;
+  const k=Math.round(s.ws*3.6),g=s.wsmax!=null?Math.round(s.wsmax*3.6):null,c=windCol(k),rot=(s.wd+180)%360;
+  const ic=L.divIcon({className:'',iconSize:[34,34],html:`<div class="wnd" style="position:relative;width:34px;height:34px"><svg viewBox="0 0 34 34"><g transform="rotate(${rot} 17 17)"><path d="M17 3 L23 13 L19 12 L19 30 L15 30 L15 12 L11 13 Z" fill="${c}" stroke="#0d1620" stroke-width="1"/></g></svg><span style="position:relative">${k}</span></div>`});
+  L.marker([s.lat,s.lon],{icon:ic,keyboard:false,zIndexOffset:-100}).bindTooltip(`${esc(s.name)}: ${k} קמ"ש${g!=null?`, משבים ${g}`:''}`,{direction:'top'}).on('click',e=>{L.DomEvent.stop(e);openAt(s.lat,s.lon)}).addTo(wLayer);
+ }
+ wLayer.addTo(map);
+}
+$('wOn').onchange=e=>{wShow=e.target.value==='1';saved.w=e.target.value;save();drawWind()};
+
+const DIRS=['צפ\'','צפ\'-מז\'','מז\'','דר\'-מז\'','דר\'','דר\'-מע\'','מע\'','צפ\'-מע\''];
+const dirTxt=d=>d==null?'':DIRS[Math.round(((d%360)+360)%360/45)%8];
+
+/* ---------------- wind in the panel ---------------- */
+async function renderWind(lat,lon){
+ const nowS=new Date().toLocaleString('sv-SE',{timeZone:'Asia/Jerusalem'}).slice(0,13).replace(' ','T');
+ if(obs){const n=obs.stations.filter(s=>s.ws!=null).map(s=>({...s,d:km(lat,lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d)[0];
+  $('windNow').textContent=n?`נמדד ב${n.name} (${n.d.toFixed(0)} ק"מ): ${Math.round(n.ws*3.6)} קמ"ש מ${dirTxt(n.wd)}${n.wsmax!=null?`, משבים עד ${Math.round(n.wsmax*3.6)}`:''}`:''}
+ let times=[],wind=[],gust=[],src='';
+ if(lastLoc&&lastLoc.d<15&&lastLoc.h.some(r=>r[3]!=null)){
+  const hh=lastLoc.h.filter(r=>r[0].replace(' ','T').slice(0,13)>=nowS).slice(0,48);
+  times=hh.map(r=>r[0].replace(' ','T'));wind=hh.map(r=>r[3]);gust=hh.map(r=>r[4]);src=`מקור: השירות המטאורולוגי (${lastLoc.name})`;
+ }else{
+  try{const j=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=wind_speed_10m,wind_gusts_10m&models=ecmwf_ifs&wind_speed_unit=kmh&timezone=Asia%2FJerusalem&forecast_days=3`)).json();
+   let s=j.hourly.time.findIndex(t=>t.slice(0,13)>=nowS);if(s<0)s=0;
+   times=j.hourly.time.slice(s,s+48);wind=j.hourly.wind_speed_10m.slice(s,s+48);gust=j.hourly.wind_gusts_10m.slice(s,s+48);src='מקור: ECMWF';}catch(e){}
+ }
+ const mx=a=>{const v=a.slice(0,24).filter(x=>x!=null);return v.length?Math.round(Math.max(...v)):'—'};
+ $('w24').textContent=mx(wind);$('g24').textContent=mx(gust);$('wSrc').textContent=src;
+ charts.chWind={times,med:wind.map(v=>v||0),lo:null,hi:null,line:gust,col:'#9fe0b0',min:20};draw('chWind');
+}
+
+/* ---------------- sea in the panel ---------------- */
+const SEA=[[0.1,'שקט'],[0.5,'נוח'],[1.25,'גלי'],[2.5,'גבה גלים'],[4,'רוגש'],[6,'סוער'],[9,'גבוה'],[99,'זועף']];
+const seaTxt=m=>(SEA.find(([t])=>m<=t)||SEA[SEA.length-1])[1];
+async function marineAt(lat,lon){
+ const nowS=new Date().toLocaleString('sv-SE',{timeZone:'Asia/Jerusalem'}).slice(0,13).replace(' ','T');
+ for(const [la,lo] of [[lat,lon],[lat,lon-0.04],[lat,lon-0.08]]){
+  try{const j=await (await fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${la.toFixed(4)}&longitude=${lo.toFixed(4)}&hourly=wave_height,swell_wave_height&timezone=Asia%2FJerusalem&forecast_days=3`)).json();
+   if(j.hourly&&j.hourly.wave_height.some(v=>v!=null)){let s=j.hourly.time.findIndex(t=>t.slice(0,13)>=nowS);if(s<0)s=0;
+    return {times:j.hourly.time.slice(s,s+48),w:j.hourly.wave_height.slice(s,s+48),sw:j.hourly.swell_wave_height.slice(s,s+48)}}}catch(e){}
+ }
+ return null;
+}
+async function renderSea(lat,lon){
+ try{if(!coasts||Date.now()-coasts._t>30*60e3){coasts=await (await fetch(DATA+'coasts.json',{cache:'no-store'})).json();coasts._t=Date.now()}}catch(e){coasts=null}
+ const c=coasts&&coasts.coasts.filter(c=>c.lat!=null).map(c=>({...c,d:km(lat,lon,c.lat,c.lon)})).sort((a,b)=>a.d-b.d)[0];
+ const nearCoast=c&&c.d<30;
+ const m=nearCoast||lon<34.9?await marineAt(lat,lon):null;
+ if(!nearCoast&&!m){$('seaBox').hidden=true;return}
+ $('seaBox').hidden=false;
+ const now=new Date().toLocaleString('sv-SE',{timeZone:'Asia/Jerusalem'}).slice(0,16);
+ if(nearCoast){
+  $('seaTitle').textContent=`מצב הים · ${c.name} (${c.d.toFixed(0)} ק"מ)`;
+  $('seaIms').innerHTML=c.periods.filter(p=>!p.to||p.to.slice(0,16)>=now).map(p=>{const w=p.wave_cm.map(v=>v==null?'?':(v/100).toFixed(1));const mxm=(p.wave_cm[1]||0)/100;
+   return `<div class="sea-row"><span>${esc((p.from||'').slice(11,16))}–${esc((p.to||'').slice(11,16))} <span class="mute">${esc((p.from||'').slice(8,10)+'/'+(p.from||'').slice(5,7))}</span></span><span><b>${esc(seaTxt(mxm))}</b> · גלים ${esc(w[0])}–${esc(w[1])} מ' · רוח ${esc(p.wind_kmh[0]??'')}–${esc(p.wind_kmh[1]??'')} קמ"ש · מים ${esc(p.sea_temp??'—')}°</span></div>`}).join('')+'<div class="mute" style="font-size:12px">תחזית לחופים: השירות המטאורולוגי</div>';
+ }else{$('seaTitle').textContent='מצב הים';$('seaIms').innerHTML=''}
+ if(m){$('seaFig').hidden=false;$('seaLeg').hidden=false;charts.chSea={times:m.times,med:m.w.map(v=>v||0),lo:null,hi:null,line:m.sw,col:'#5ec8e5',lineCol:'#c9b6ff',min:1};draw('chSea')}
+ else{$('seaFig').hidden=true;$('seaLeg').hidden=true}
 }
 
 async function openAt(lat,lon){
@@ -349,6 +434,7 @@ async function openAt(lat,lon){
  renderObs(lat,lon);
  const loc=await renderIms(lat,lon);
  $('place').textContent=loc&&loc.d<15?loc.name:'נקודה במפה';
+ renderWind(lat,lon);renderSea(lat,lon);
  try{await renderModels(lat,lon)}catch(err){$('rows').innerHTML=`<tr><td colspan="5" class="err">שגיאה בטעינת המודלים</td></tr>`}
 }
 map.on('click',e=>openAt(e.latlng.lat,e.latlng.lng));
@@ -359,21 +445,22 @@ $('locate').onclick=()=>navigator.geolocation&&navigator.geolocation.getCurrentP
 /* ---------------- charts ---------------- */
 const charts={};
 function draw(id){
- const svg=$(id),c=charts[id==='chIms'?'ims':'mod'];if(!c||!svg)return;
+ const svg=$(id),c=charts[id];if(!c||!svg)return;
  const W=svg.clientWidth,H=svg.clientHeight,pl=28,pr=28,pt=8,pb=20,n=c.times.length;if(!W||!n){svg.innerHTML='';return}
- const top=Math.max(1,...(c.hi||c.med).filter(v=>isFinite(v)&&v!=null));
+ const top=Math.max(c.min||1,...(c.hi||c.med).concat(c.line||[]).filter(v=>isFinite(v)&&v!=null));
  const x=i=>W-pr-(i+.5)*(W-pl-pr)/n,y=v=>H-pb-(v/top)*(H-pt-pb),yp=v=>H-pb-(v/100)*(H-pt-pb),bw=Math.max(1,(W-pl-pr)/n-1.2);
  let g='';
  for(const f of [0,.5,1]){const v=top*f;g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="#26394a"/><text x="${pl-4}" y="${y(v)+4}" fill="#8fa6b8" font-size="10" text-anchor="end">${v.toFixed(v<2?1:0)}</text>`}
  c.times.forEach((t,i)=>{
   if(c.hi&&isFinite(c.hi[i])&&c.hi[i]>0)g+=`<rect x="${x(i)-bw/2}" y="${y(c.hi[i])}" width="${bw}" height="${y(c.lo[i]||0)-y(c.hi[i])}" fill="#3fa9f544"/>`;
-  if(c.med[i]>0)g+=`<rect x="${x(i)-bw/2}" y="${y(c.med[i])}" width="${bw}" height="${H-pb-y(c.med[i])}" fill="#3fa9f5"/>`;
+  if(c.med[i]>0)g+=`<rect x="${x(i)-bw/2}" y="${y(c.med[i])}" width="${bw}" height="${H-pb-y(c.med[i])}" fill="${c.col||'#3fa9f5'}"/>`;
   const h=+t.slice(11,13);if(h%(W>380?6:12)===0)g+=`<text x="${x(i)}" y="${H-5}" fill="#8fa6b8" font-size="10" text-anchor="middle">${h===0?esc(new Date(t.slice(0,10)+'T12:00').toLocaleDateString('he-IL',{weekday:'short'})):h+':00'}</text>`;
  });
+ if(c.line){const p=c.line.map((v,i)=>v==null?null:`${x(i)},${y(v)}`).filter(Boolean).join(' ');g+=`<polyline points="${p}" fill="none" stroke="${c.lineCol||'#ffb020'}" stroke-width="1.8"/>`}
  if(c.prob){const p=c.prob.map((v,i)=>v==null?null:`${x(i)},${yp(v)}`).filter(Boolean).join(' ');g+=`<polyline points="${p}" fill="none" stroke="#ffb020" stroke-width="1.6"/><text x="${W-pr+3}" y="${yp(100)+8}" fill="#ffb020" font-size="10">100%</text>`}
  svg.innerHTML=g;
 }
-const ro=new ResizeObserver(()=>{draw('chIms');draw('chMod')});ro.observe($('sheet'));
+const ro=new ResizeObserver(()=>['chIms','chMod','chWind','chSea'].forEach(draw));ro.observe($('sheet'));
 
 /* refresh when returning to the page */
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;loadRadar();loadObs();loadAlerts();if(saved.pt&&Date.now()-lastOpen>10*60e3)openAt(saved.pt[0],saved.pt[1])});

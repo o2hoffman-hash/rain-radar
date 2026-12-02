@@ -80,6 +80,7 @@ def collect_obs(out):
             "t": t,  # Israel standard time (UTC+2)
             "r10": num(v.get("Rain")), "r1": num(v.get("R01")), "r3": num(v.get("R03")),
             "r6": num(v.get("R06")), "r12": num(v.get("R12")), "r24": num(v.get("R24")), "r48": num(v.get("R48")),
+            "ws": num(v.get("WS")), "wsmax": num(v.get("WSmax")), "wd": num(v.get("WD")),  # m/s, degrees (from)
         })
     stations.sort(key=lambda s: s["id"])
     wjson(f"{out}/latest_obs.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -139,6 +140,7 @@ def collect_fc(out):
     t0 = time.time()
     first = get("/city_portal/1")
     locs = first["locations"]
+    wdir = {k: num(v.get("direction")) for k, v in (first.get("wind_directions") or {}).items()}
 
     def one(item):
         lid, li = item
@@ -152,7 +154,8 @@ def collect_fc(out):
         hrs, created = [], None
         for day in sorted(d.get("forecast_data", {})):
             for hh, v in sorted((d["forecast_data"][day].get("hourly") or {}).items()):
-                hrs.append([v.get("forecast_time", f"{day} {hh}:00")[:16], num(v.get("rain")), num(v.get("rain_chance"))])
+                hrs.append([v.get("forecast_time", f"{day} {hh}:00")[:16], num(v.get("rain")), num(v.get("rain_chance")),
+                            num(v.get("wind_speed")), num(v.get("gust_speed")), wdir.get(str(v.get("wind_direction_id")))])
                 created = created or v.get("created")
         return {"id": int(lid), "name": li.get("name"), "lat": num(li.get("lat")), "lon": num(li.get("lon")), "h": hrs, "_c": created}
 
@@ -164,10 +167,31 @@ def collect_fc(out):
     print(f"fc fetch took {time.time() - t0:.0f}s")
     stamp = datetime.now(timezone.utc)
     obj = {"updated": stamp.isoformat(timespec="seconds"), "issued": issued,
-           "time_zone": "Israel local time", "fields": ["time", "rain_mm", "rain_chance_pct"], "locations": result}
+           "time_zone": "Israel local time", "fields": ["time", "rain_mm", "rain_chance_pct", "wind_kmh", "gust_kmh", "wind_from_deg"], "locations": result}
     wjson(f"{out}/ims_fc.json", obj)
     wjson(f"{out}/ims_fc_archive/{stamp:%Y-%m}/{stamp:%Y-%m-%d_%H}.json.gz", obj, gz=True)
     print(f"fc: {len(result)} towns, issued {issued}")
+    try:
+        collect_coasts(out, locs)
+    except Exception as e:
+        print("coasts failed", e)
+
+
+def collect_coasts(out, locs):
+    d = get("/coasts_forecasts_map/")
+    coasts = {}
+    for period in sorted(d):
+        for cid, it in (d[period].get("items") or {}).items():
+            f, ex = it.get("forecast") or {}, it.get("extra") or {}
+            li = locs.get(str(ex.get("lid"))) or {}
+            c = coasts.setdefault(cid, {"id": int(cid), "name": li.get("name"), "lat": num(li.get("lat")), "lon": num(li.get("lon")), "periods": []})
+            c["periods"].append({"from": f.get("valid_from"), "to": f.get("valid_to"), "sea_temp": num(f.get("sea_temp")),
+                                 "wave_cm": [num(f.get("wave_height_from")), num(f.get("wave_height_to"))],
+                                 "wind_kmh": [num(f.get("wind_speed_from")), num(f.get("wind_speed_to"))],
+                                 "wind_from_deg": [num(f.get("wind_dir_from")), num(f.get("wind_dir_to"))]})
+    wjson(f"{out}/coasts.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                 "time_zone": "Israel local time", "coasts": list(coasts.values())})
+    print(f"coasts: {len(coasts)}")
 
 
 if __name__ == "__main__":
