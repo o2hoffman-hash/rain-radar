@@ -1,9 +1,6 @@
 name: collect IMS data
 
 on:
-  schedule:
-    - cron: "3-59/10 * * * *"   # station rain
-    - cron: "17 */3 * * *"    # IMS town forecasts
   workflow_dispatch:
     inputs:
       mode:

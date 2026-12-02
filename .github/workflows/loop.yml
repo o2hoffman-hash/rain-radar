@@ -1,0 +1,62 @@
+name: collect loop
+
+# GitHub's own cron is unreliable (often late or skipped), so one run keeps
+# collecting every 10 minutes for ~5.5 hours and then starts the next run.
+# The cron below only restarts the chain if it ever stops.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 */2 * * *"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: collect-loop
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare data branch
+        run: |
+          git config --global user.name "rain-bot"
+          git config --global user.email "rain-bot@users.noreply.github.com"
+          git fetch --depth=1 origin data
+          git worktree add d FETCH_HEAD
+          cd d && git checkout -B data
+
+      - name: Collect every 10 minutes
+        run: |
+          end=$(( $(date +%s) + 330*60 ))
+          last_fc=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            start=$(date +%s)
+            python3 collect.py obs d || echo "obs failed"
+            if [ $(( start - last_fc )) -ge 10800 ]; then
+              python3 collect.py fc d && last_fc=$start || echo "fc failed"
+            fi
+            (
+              cd d
+              git add -A
+              if ! git diff --cached --quiet; then
+                git commit -qm "data $(date -u +%Y-%m-%dT%H:%M)"
+                for i in 1 2 3; do
+                  git pull -q --rebase origin data && git push -q origin data && break
+                  sleep 10
+                done
+              fi
+            ) || echo "push failed"
+            sleep $(( 600 - ( $(date +%s) - start ) % 600 ))
+          done
+
+      - name: Start the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run loop.yml -R "${{ github.repository }}"
