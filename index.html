@@ -101,7 +101,7 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <label>רקע <select id="base"><option value="sat">תצ"א</option><option value="street">מפה</option><option value="dark">כהה</option></select></label>
  <label>מכ"ם <select id="src"><option value="ims">השירות המטאורולוגי</option><option value="rv">RainViewer (אזורי)</option><option value="off">כבוי</option></select></label>
  <label>שקיפות <input id="op" type="range" min="20" max="100" value="75"></label>
- <label>גשם בתחנות <select id="stP"><option value="off">כבוי</option><option value="r1">שעה אחרונה</option><option value="r3">3 שעות</option><option value="r24">24 שעות</option><option value="r48">48 שעות</option></select></label>
+ <label>נתוני תחנות <select id="stP"><option value="off">כבוי</option><option value="td">טמפרטורה</option><option value="r1">גשם · שעה אחרונה</option><option value="r3">גשם · 3 שעות</option><option value="r24">גשם · 24 שעות</option><option value="r48">גשם · 48 שעות</option></select></label>
  <label>רוח בתחנות <select id="wOn"><option value="0">כבוי</option><option value="1">מוצג</option></select></label>
  <label>אזהרות השמ"ט <select id="alOn"><option value="1">מוצג</option><option value="0">מוסתר</option></select></label>
 </div>
@@ -139,6 +139,11 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <table style="margin-top:8px"><thead><tr><th>מודל</th><th class="n">24 ש'</th><th class="n">48 ש'</th><th class="n">72 ש'</th><th class="n">הטיה*</th></tr></thead><tbody id="rows"></tbody></table>
  <div class="mute" style="font-size:12px;margin-top:4px">* הטיה בכמות בבדיקה מול 6 תחנות, עונת 2024/25, תחזית יום מראש. מינוס = חזה פחות ממה שירד. "—" = לא נבדק.</div>
 
+ <h2>טמפרטורה</h2>
+ <div id="tNow" class="mute"></div>
+ <div class="big"><div><b id="tMax" style="color:#ff9a6b">—</b> <span class="mute">מקס' °C (24 ש')</span></div><div><b id="tMin" style="color:#8fd0ff">—</b> <span class="mute">מינ'</span></div></div>
+ <div class="fig"><svg id="chTemp"></svg></div>
+ <div class="legend"><span id="tSrc"></span></div>
  <h2>רוח</h2>
  <div id="windNow" class="mute"></div>
  <div class="big"><div><b id="w24" style="color:#9fe0b0">—</b> <span class="mute">קמ"ש רוח מרבית (24 ש')</span></div><div><b id="g24" style="color:var(--hot)">—</b> <span class="mute">משבים</span></div></div>
@@ -259,6 +264,9 @@ function drawStations(){
  stLayer.clearLayers();
  if(per==='off'||!obs){map.removeLayer(stLayer);return}
  for(const s of obs.stations){
+  if(per==='td'){if(s.td==null)continue;const t=s.td,c=t>=35?'#e10a12':t>=30?'#ff7d01':t>=25?'#ffcf00':t>=20?'#9be15d':t>=15?'#5ad1c0':t>=10?'#5aa9ff':t>=5?'#8f8cff':'#d9d9ff';
+   const ic=L.divIcon({className:'',iconSize:[30,22],html:`<div class="stn" style="width:30px;height:22px;border-radius:8px;background:${c}">${Math.round(t)}°</div>`});
+   L.marker([s.lat,s.lon],{icon:ic,keyboard:false}).bindTooltip(`${esc(s.name)}: ${t.toFixed(1)}°C${s.rh!=null?`, לחות ${Math.round(s.rh)}%`:''}`,{direction:'top'}).on('click',e=>{L.DomEvent.stop(e);openAt(s.lat,s.lon)}).addTo(stLayer);continue}
   const v=s[per],dry=!(v>0),sz=dry?10:v>=10?28:24;
   const ic=L.divIcon({className:'',iconSize:[sz,sz],html:`<div class="stn${dry?' dry':''}" style="width:${sz}px;height:${sz}px;${dry?'':'background:'+rainColor(v)}">${dry?'':(v>=10?Math.round(v):v.toFixed(1))}</div>`});
   L.marker([s.lat,s.lon],{icon:ic,keyboard:false}).bindTooltip(`${esc(s.name)}: ${v??'—'} מ"מ ${PNAME[per]}`,{direction:'top'}).on('click',e=>{L.DomEvent.stop(e);openAt(s.lat,s.lon)}).addTo(stLayer);
@@ -377,6 +385,25 @@ $('wOn').onchange=e=>{wShow=e.target.value==='1';saved.w=e.target.value;save();d
 const DIRS=['צפ\'','צפ\'-מז\'','מז\'','דר\'-מז\'','דר\'','דר\'-מע\'','מע\'','צפ\'-מע\''];
 const dirTxt=d=>d==null?'':DIRS[Math.round(((d%360)+360)%360/45)%8];
 
+/* ---------------- temperature in the panel ---------------- */
+async function renderTemp(lat,lon){
+ const nowS=new Date().toLocaleString('sv-SE',{timeZone:'Asia/Jerusalem'}).slice(0,13).replace(' ','T');
+ if(obs){const n=obs.stations.filter(s=>s.td!=null).map(s=>({...s,d:km(lat,lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d)[0];
+  $('tNow').textContent=n?`נמדד ב${n.name} (${n.d.toFixed(0)} ק"מ): ${n.td.toFixed(1)}°C${n.rh!=null?`, לחות ${Math.round(n.rh)}%`:''}`:''}
+ let times=[],t=[],src='';
+ if(lastLoc&&lastLoc.d<15&&lastLoc.h.some(r=>r[6]!=null)){
+  const hh=lastLoc.h.filter(r=>r[0].replace(' ','T').slice(0,13)>=nowS).slice(0,48);
+  times=hh.map(r=>r[0].replace(' ','T'));t=hh.map(r=>r[6]);src=`מקור: השירות המטאורולוגי (${lastLoc.name})`;
+ }else{
+  try{const j=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=temperature_2m&models=ecmwf_ifs&timezone=Asia%2FJerusalem&forecast_days=3`)).json();
+   let s=j.hourly.time.findIndex(x=>x.slice(0,13)>=nowS);if(s<0)s=0;times=j.hourly.time.slice(s,s+48);t=j.hourly.temperature_2m.slice(s,s+48);src='מקור: ECMWF';}catch(e){}
+ }
+ const v=t.slice(0,24).filter(x=>x!=null);
+ $('tMax').textContent=v.length?Math.round(Math.max(...v)):'—';$('tMin').textContent=v.length?Math.round(Math.min(...v)):'—';$('tSrc').textContent=src;
+ const lo=Math.floor(Math.min(...t.filter(x=>x!=null),99)/5)*5;
+ charts.chTemp={times,med:t.map(()=>0),lo:null,hi:null,line:t.map(x=>x==null?null:x-lo),lineCol:'#ff9a6b',min:10,off:lo};draw('chTemp');
+}
+
 /* ---------------- wind in the panel ---------------- */
 async function renderWind(lat,lon){
  const nowS=new Date().toLocaleString('sv-SE',{timeZone:'Asia/Jerusalem'}).slice(0,13).replace(' ','T');
@@ -434,7 +461,7 @@ async function openAt(lat,lon){
  renderObs(lat,lon);
  const loc=await renderIms(lat,lon);
  $('place').textContent=loc&&loc.d<15?loc.name:'נקודה במפה';
- renderWind(lat,lon);renderSea(lat,lon);
+ renderTemp(lat,lon);renderWind(lat,lon);renderSea(lat,lon);
  try{await renderModels(lat,lon)}catch(err){$('rows').innerHTML=`<tr><td colspan="5" class="err">שגיאה בטעינת המודלים</td></tr>`}
 }
 map.on('click',e=>openAt(e.latlng.lat,e.latlng.lng));
@@ -450,7 +477,7 @@ function draw(id){
  const top=Math.max(c.min||1,...(c.hi||c.med).concat(c.line||[]).filter(v=>isFinite(v)&&v!=null));
  const x=i=>W-pr-(i+.5)*(W-pl-pr)/n,y=v=>H-pb-(v/top)*(H-pt-pb),yp=v=>H-pb-(v/100)*(H-pt-pb),bw=Math.max(1,(W-pl-pr)/n-1.2);
  let g='';
- for(const f of [0,.5,1]){const v=top*f;g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="#26394a"/><text x="${pl-4}" y="${y(v)+4}" fill="#8fa6b8" font-size="10" text-anchor="end">${v.toFixed(v<2?1:0)}</text>`}
+ for(const f of [0,.5,1]){const v=top*f;g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="#26394a"/><text x="${pl-4}" y="${y(v)+4}" fill="#8fa6b8" font-size="10" text-anchor="end">${c.off!=null?Math.round(v+c.off)+'°':v.toFixed(v<2?1:0)}</text>`}
  c.times.forEach((t,i)=>{
   if(c.hi&&isFinite(c.hi[i])&&c.hi[i]>0)g+=`<rect x="${x(i)-bw/2}" y="${y(c.hi[i])}" width="${bw}" height="${y(c.lo[i]||0)-y(c.hi[i])}" fill="#3fa9f544"/>`;
   if(c.med[i]>0)g+=`<rect x="${x(i)-bw/2}" y="${y(c.med[i])}" width="${bw}" height="${H-pb-y(c.med[i])}" fill="${c.col||'#3fa9f5'}"/>`;
@@ -460,7 +487,7 @@ function draw(id){
  if(c.prob){const p=c.prob.map((v,i)=>v==null?null:`${x(i)},${yp(v)}`).filter(Boolean).join(' ');g+=`<polyline points="${p}" fill="none" stroke="#ffb020" stroke-width="1.6"/><text x="${W-pr+3}" y="${yp(100)+8}" fill="#ffb020" font-size="10">100%</text>`}
  svg.innerHTML=g;
 }
-const ro=new ResizeObserver(()=>['chIms','chMod','chWind','chSea'].forEach(draw));ro.observe($('sheet'));
+const ro=new ResizeObserver(()=>['chIms','chMod','chTemp','chWind','chSea'].forEach(draw));ro.observe($('sheet'));
 
 /* refresh when returning to the page */
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;loadRadar();loadObs();loadAlerts();if(saved.pt&&Date.now()-lastOpen>10*60e3)openAt(saved.pt[0],saved.pt[1])});
