@@ -14,11 +14,11 @@ BASE = "https://ims.gov.il/he"
 UA = {"User-Agent": "rain-radar personal page (github actions)", "Accept": "application/json"}
 
 
-def get(path, tries=3):
+def get(path, tries=3, timeout=90):
     for i in range(tries):
         try:
             req = urllib.request.Request(BASE + path, headers=UA)
-            with urllib.request.urlopen(req, timeout=90) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))["data"]
         except Exception as e:  # noqa
             if i == tries - 1:
@@ -115,22 +115,33 @@ def collect_obs(out):
 
 # ---------------------------------------------------------------- forecasts
 def collect_fc(out):
+    from concurrent.futures import ThreadPoolExecutor
+    t0 = time.time()
     first = get("/city_portal/1")
     locs = first["locations"]
-    result, issued = [], None
-    for lid, li in locs.items():
+
+    def one(item):
+        lid, li = item
+        if time.time() - t0 > 600:          # stay well inside the job time limit
+            return None
         try:
-            d = first if lid == "1" else get(f"/city_portal/{lid}")
+            d = first if lid == "1" else get(f"/city_portal/{lid}", tries=2, timeout=30)
         except Exception as e:  # skip a town that fails, keep going
             print("skip", lid, e)
-            continue
-        hrs = []
+            return None
+        hrs, created = [], None
         for day in sorted(d.get("forecast_data", {})):
             for hh, v in sorted((d["forecast_data"][day].get("hourly") or {}).items()):
                 hrs.append([v.get("forecast_time", f"{day} {hh}:00")[:16], num(v.get("rain")), num(v.get("rain_chance"))])
-                issued = issued or v.get("created")
-        result.append({"id": int(lid), "name": li.get("name"), "lat": num(li.get("lat")), "lon": num(li.get("lon")), "h": hrs})
-        time.sleep(0.4)
+                created = created or v.get("created")
+        return {"id": int(lid), "name": li.get("name"), "lat": num(li.get("lat")), "lon": num(li.get("lon")), "h": hrs, "_c": created}
+
+    with ThreadPoolExecutor(6) as ex:
+        result = [r for r in ex.map(one, locs.items()) if r]
+    issued = next((r["_c"] for r in result if r["_c"]), None)
+    for r in result:
+        r.pop("_c", None)
+    print(f"fc fetch took {time.time() - t0:.0f}s")
     stamp = datetime.now(timezone.utc)
     obj = {"updated": stamp.isoformat(timespec="seconds"), "issued": issued,
            "time_zone": "Israel local time", "fields": ["time", "rain_mm", "rain_chance_pct"], "locations": result}
