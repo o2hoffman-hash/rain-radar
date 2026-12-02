@@ -2,8 +2,8 @@ name: collect IMS data
 
 on:
   schedule:
-    - cron: "*/10 * * * *"   # station rain
-    - cron: "7 */3 * * *"    # IMS town forecasts
+    - cron: "3-59/10 * * * *"   # station rain
+    - cron: "17 */3 * * *"    # IMS town forecasts
   workflow_dispatch:
     inputs:
       mode:
@@ -38,11 +38,11 @@ jobs:
           fi
 
       - name: Station rain
-        if: github.event.schedule == '*/10 * * * *' || github.event.inputs.mode == 'obs' || github.event.inputs.mode == 'both'
+        if: github.event.schedule == '3-59/10 * * * *' || github.event.inputs.mode == 'obs' || github.event.inputs.mode == 'both'
         run: python3 collect.py obs d
 
       - name: IMS town forecasts
-        if: github.event.schedule == '7 */3 * * *' || github.event.inputs.mode == 'fc' || github.event.inputs.mode == 'both'
+        if: github.event.schedule == '17 */3 * * *' || github.event.inputs.mode == 'fc' || github.event.inputs.mode == 'both'
         run: python3 collect.py fc d
 
       - name: Commit
