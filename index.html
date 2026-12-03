@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261203104117">
+<meta name="build" content="20261203104609">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -114,7 +114,7 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <label>רקע <select id="base"><option value="sat">תצ"א</option><option value="street">מפה</option><option value="dark">כהה</option></select></label>
  <label>מכ"ם <select id="src"><option value="ims">השירות המטאורולוגי</option><option value="rv">RainViewer (אזורי)</option><option value="off">כבוי</option></select></label>
  <label>שקיפות <input id="op" type="range" min="20" max="100" value="75"></label>
- <label>נתוני תחנות <select id="stP"><option value="off">כבוי</option><option value="td">טמפרטורה</option><option value="rd0">גשם · מ-08:00 היום</option><option value="rd1">גשם · אתמול 08–08</option><option value="r1">גשם · שעה אחרונה</option><option value="r3">גשם · 3 שעות</option><option value="r24">גשם · 24 שעות</option><option value="r48">גשם · 48 שעות</option></select></label>
+ <label>נתוני תחנות <select id="stP"><option value="off">כבוי</option><option value="td">טמפרטורה</option><option value="rd0">גשם · יממה נוכחית (מ-08:00)</option><option value="rd1">גשם · אתמול 08–08</option><option value="r1">גשם · שעה אחרונה</option><option value="r3">גשם · 3 שעות</option><option value="r24">גשם · 24 שעות</option><option value="r48">גשם · 48 שעות</option></select></label>
  <label>מפת טמפרטורה <select id="tOn"><option value="0">כבוי</option><option value="1">מוצג</option></select></label>
  <label>רוח בתחנות <select id="wOn"><option value="0">כבוי</option><option value="1">מוצג</option></select></label>
  <label>אזהרות השמ"ט <select id="alOn"><option value="1">מוצג</option><option value="0">מוסתר</option></select></label>
@@ -276,7 +276,8 @@ let obs=null,stLayer=L.layerGroup();
 const COLS=['#0165ef','#00c3c9','#01d31c','#7cff21','#ffcf00','#ff7d01','#e10a12'];
 const STEPS={rd0:[0,.5,2,5,10,20,40],rd1:[0,.5,2,5,10,20,40],r1:[0,.5,1,2,5,10,20],r3:[0,1,2,5,10,20,40],r24:[0,.5,2,5,10,20,40],r48:[0,1,5,10,20,40,80]};
 const PNAME={rd0:'מ-08:00 היום',rd1:'אתמול 08:00–היום 08:00',r1:'בשעה האחרונה',r3:'ב-3 ש\'',r24:'ב-24 ש\'',r48:'ב-48 ש\''};
-let per=saved.per||'r24';$('stP').value=per;
+if(!saved.perV2){if(!saved.per||saved.per==='r24')saved.per='rd0';saved.perV2=1;save()}
+let per=saved.per||'rd0';$('stP').value=per;
 const rainColor=v=>{const s=STEPS[per];let c=COLS[0];s.forEach((t,i)=>{if(v>=t)c=COLS[i]});return c};
 function drawStations(){
  stLayer.clearLayers();
