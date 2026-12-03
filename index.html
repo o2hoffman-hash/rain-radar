@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261203104609">
+<meta name="build" content="20261203105022">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -57,6 +57,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #favs.open{display:block}
 #favs .fr{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}#favs .fr:last-child{border:0}
 #favs .fr button{min-height:40px;padding:0 10px}#favs .go{flex:1;text-align:start;background:transparent;border:0}
+#favs .rn{flex:1;min-height:40px;font:inherit;font-size:16px;color:var(--ink);background:#132634;border:1px solid var(--rain);border-radius:8px;padding:0 10px}
 #favs .home.on{color:#ffcf00;border-color:#ffcf00}
 #toast{position:fixed;z-index:800;left:50%;transform:translateX(-50%);bottom:calc(120px + var(--safe-b));padding:8px 14px;font-size:14px;white-space:nowrap}
 .fav{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 17px/1 Heebo,sans-serif;color:#1a1200;background:#ffcf00;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.6)}.fav.home{font-size:20px}
@@ -334,7 +335,7 @@ function renderObs(lat,lon){
   near.map(s=>`<tr><td>${esc(s.name)} <span class="mute">${s.d.toFixed(0)} ק"מ</span></td><td class="n">${f1(s.r1)}</td><td class="n">${f1(s.rd0)}</td><td class="n">${f1(s.rd1)}</td><td class="n">${f1(s.r48)}</td></tr>`).join('')}</tbody></table>
   <div class="mute" style="font-size:12px">מ"מ · "אתמול" = יממת גשם 08:00–08:00 · מדידה אחרונה ${esc((near[0]?.t||'').slice(11,16))} (שעון חורף)</div>${
   near[0]&&near[0].days?`<div class="days"><div class="mute" style="font-size:12px;margin:8px 0 4px">ימי גשם אחרונים (08:00–08:00) · ${esc(near[0].name)}</div><div class="dg">${
-   near[0].days.slice().reverse().map(([d,v,ok])=>{const mx=Math.max(1,...near[0].days.map(x=>x[1]||0));return `<div class="dc"><div class="db"><i style="height:${v?Math.max(4,v/mx*100):0}%"></i></div><b>${v==null?'—':v.toFixed(1)}${v!=null&&!ok?'*':''}</b><span>${esc(d.slice(8,10)+'/'+d.slice(5,7))}</span></div>`}).join('')
+   near[0].days.map(([d,v,ok])=>{const mx=Math.max(1,...near[0].days.map(x=>x[1]||0));return `<div class="dc"><div class="db"><i style="height:${v?Math.max(4,v/mx*100):0}%"></i></div><b>${v==null?'—':v.toFixed(1)}${v!=null&&!ok?'*':''}</b><span>${esc(d.slice(8,10)+'/'+d.slice(5,7))}</span></div>`}).join('')
   }</div>${near[0].days.some(x=>x[1]!=null&&!x[2])?'<div class="mute" style="font-size:11px">* חסרים נתונים לחלק מהשעות</div>':''}</div>`:''}`;
 }
 async function renderIms(lat,lon){
@@ -514,6 +515,7 @@ async function openAt(lat,lon){
  renderObs(lat,lon);
  const loc=await renderIms(lat,lon);
  $('place').textContent=loc&&loc.d<15?loc.name:'נקודה במפה';
+ {const fi=typeof favAt==='function'?favAt(lat,lon):-1;if(fi>=0)$('place').textContent=favs[fi].name}
  renderTemp(lat,lon);renderWind(lat,lon);renderSea(lat,lon);
  try{await renderModels(lat,lon)}catch(err){$('rows').innerHTML=`<tr><td colspan="5" class="err">שגיאה בטעינת המודלים</td></tr>`}
 }
@@ -551,7 +553,7 @@ function drawFavMarkers(){
 function renderFavs(){
  drawFavMarkers();
  $('favBtn').classList.toggle('on',favs.length>0);
- $('favs').innerHTML=favs.length?favs.map((f,i)=>`<div class="fr"><button class="go" data-i="${i}" type="button">${esc(f.name)}</button><button class="home${f.home?' on':''}" data-h="${i}" type="button" aria-label="פתח במקום הזה כשנכנסים">${f.home?'🏠 בית':'🏠'}</button><button data-d="${i}" type="button" aria-label="מחק">✕</button></div>`).join('')+'<div class="mute" style="font-size:12px;margin-top:6px">🏠 = המקום שנפתח אוטומטית כשנכנסים לאפליקציה</div>'
+ $('favs').innerHTML=favs.length?favs.map((f,i)=>`<div class="fr"><button class="go" data-i="${i}" type="button">${esc(f.name)}</button><button data-r="${i}" type="button" aria-label="שנה שם">✎</button><button class="home${f.home?' on':''}" data-h="${i}" type="button" aria-label="פתח במקום הזה כשנכנסים">${f.home?'🏠 בית':'🏠'}</button><button data-d="${i}" type="button" aria-label="מחק">✕</button></div>`).join('')+'<div class="mute" style="font-size:12px;margin-top:6px">🏠 = המקום שנפתח אוטומטית כשנכנסים לאפליקציה</div>'
   :'<div class="mute">אין עדיין מקומות מועדפים. לחץ על נקודה במפה ואז על ☆ בחלונית כדי לשמור.</div>';
 }
 function saveFavs(){saved.favs=favs;save();renderFavs();syncStar()}
@@ -564,7 +566,17 @@ $('favBtn').onclick=()=>{const o=$('favs').classList.toggle('open');$('favBtn').
 $('favs').onclick=e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.i!=null){const f=favs[+b.dataset.i];$('favs').classList.remove('open');map.setView([f.lat,f.lon],Math.max(map.getZoom(),11));openAt(f.lat,f.lon)}
  else if(b.dataset.h!=null){const i=+b.dataset.h,was=favs[i].home;favs.forEach(f=>f.home=false);favs[i].home=!was;saveFavs()}
- else if(b.dataset.d!=null){favs.splice(+b.dataset.d,1);saveFavs()}};
+ else if(b.dataset.d!=null){favs.splice(+b.dataset.d,1);saveFavs()}
+ else if(b.dataset.r!=null)renameFav(+b.dataset.r)};
+function renameFav(i){
+ const row=$('favs').querySelectorAll('.fr')[i];if(!row)return;
+ row.innerHTML=`<input class="rn" type="text" maxlength="40" value="${esc(favs[i].name)}" aria-label="שם המקום"><button class="ok" type="button">שמור</button>`;
+ const inp=row.querySelector('input');inp.focus();inp.select();
+ const done=()=>{const v=inp.value.trim();if(v)favs[i].name=v;saveFavs();if(saved.pt&&km(saved.pt[0],saved.pt[1],favs[i].lat,favs[i].lon)<0.3)$('place').textContent=favs[i].name};
+ row.querySelector('.ok').onclick=e=>{e.stopPropagation();done()};
+ inp.onkeydown=e=>{if(e.key==='Enter')done();if(e.key==='Escape')renderFavs()};
+ inp.onclick=e=>e.stopPropagation();
+}
 map.on('click',()=>$('favs').classList.remove('open'));
 renderFavs();
 
