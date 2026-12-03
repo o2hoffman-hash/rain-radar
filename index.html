@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261203130730">
+<meta name="build" content="20261203130858">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -67,7 +67,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .sw::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:inset-inline-start .15s}
 .sw[aria-checked=true]{background:#2f8cff}.sw[aria-checked=true]::after{inset-inline-start:23px}
 #op{width:60%;accent-color:#2f8cff}
-.homeMk{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 22px/1 Heebo,sans-serif;color:#0d1620;background:#ffcf00;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.6)}
+.homeMk{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 22px/1 Heebo,sans-serif;color:#ffcf00;background:#0d1620;border:3px solid #ffcf00;box-shadow:0 0 0 2px #0d1620,0 2px 8px rgba(0,0,0,.6)}
 .leaflet-tooltip.homeLbl{background:#ffcf00;color:#0d1620;border:0;font:700 14px Heebo,sans-serif;padding:3px 9px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.5)}.leaflet-tooltip.homeLbl::before{display:none}
 #homeBtn{font-weight:700;color:#ffcf00}
 .me{width:18px;height:18px;border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,140,255,.25),0 1px 4px rgba(0,0,0,.5)}
@@ -550,7 +550,7 @@ try{if(saved.geo&&navigator.permissions)navigator.permissions.query({name:'geolo
 /* ---------------- home: kibbutz Nitzanim (fixed) ---------------- */
 const HOME={name:'ניצנים',lat:31.7175,lon:34.6356};
 L.marker([HOME.lat,HOME.lon],{icon:L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div class="homeMk">⌂</div>'}),zIndexOffset:2000,keyboard:false})
- .bindTooltip('ניצנים',{permanent:true,direction:'right',offset:[16,0],className:'homeLbl'})
+ .bindTooltip('ניצנים',{permanent:true,direction:'top',offset:[0,-18],className:'homeLbl'})
  .on('click',e=>{L.DomEvent.stop(e);openAt(HOME.lat,HOME.lon)}).addTo(map);
 $('homeBtn').onclick=()=>{map.setView([HOME.lat,HOME.lon],Math.max(map.getZoom(),11));openAt(HOME.lat,HOME.lon)};
 
