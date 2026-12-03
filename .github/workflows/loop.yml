@@ -37,6 +37,9 @@ jobs:
           last_fc=0
           while [ "$(date +%s)" -lt "$end" ]; do
             start=$(date +%s)
+            # start every round from the latest published data, so a push made
+            # elsewhere (e.g. a manual run) can never leave this loop stuck on a conflict
+            ( cd d && git fetch -q --depth=1 origin data && git reset -q --hard FETCH_HEAD ) || echo "sync failed"
             python3 collect.py obs d || echo "obs failed"
             if [ $(( start - last_fc )) -ge 10800 ]; then
               python3 collect.py fc d && last_fc=$start || echo "fc failed"
@@ -47,7 +50,8 @@ jobs:
               if ! git diff --cached --quiet; then
                 git commit -qm "data $(date -u +%Y-%m-%dT%H:%M)"
                 for i in 1 2 3; do
-                  git pull -q --rebase origin data && git push -q origin data && break
+                  git push -q origin data && break
+                  git fetch -q --depth=1 origin data && git rebase -q FETCH_HEAD || { git rebase --abort; git reset -q --hard FETCH_HEAD; break; }
                   sleep 10
                 done
               fi
