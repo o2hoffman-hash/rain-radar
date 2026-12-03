@@ -50,7 +50,15 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .grip{display:block;width:44px;height:5px;border-radius:3px;background:#3a5266;margin:6px auto 8px;border:0;min-height:0;padding:0}
 .sh-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .sh-head h1{font-size:20px;margin:0;line-height:1.2}
-.sh-head button{min-height:36px;padding:0 10px}
+.sh-head button{min-height:36px;padding:0 10px}.sh-btns{display:flex;gap:6px}#star.on{color:#ffcf00;border-color:#ffcf00}
+#favBtn.on{color:#ffcf00}
+#favs{position:fixed;z-index:650;top:calc(62px + env(safe-area-inset-top,0px));inset-inline-start:10px;padding:10px;display:none;width:min(300px,calc(100vw - 20px));max-height:60vh;overflow-y:auto}
+#favs.open{display:block}
+#favs .fr{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}#favs .fr:last-child{border:0}
+#favs .fr button{min-height:40px;padding:0 10px}#favs .go{flex:1;text-align:start;background:transparent;border:0}
+#favs .home.on{color:#ffcf00;border-color:#ffcf00}
+#toast{position:fixed;z-index:800;left:50%;transform:translateX(-50%);bottom:calc(120px + var(--safe-b));padding:8px 14px;font-size:14px;white-space:nowrap}
+.me{width:18px;height:18px;border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,140,255,.25),0 1px 4px rgba(0,0,0,.5)}
 h2{font-size:15px;margin:18px 0 6px;color:#cfe3f2}
 .mute{color:var(--mute);font-size:13px}
 .big{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin-top:4px}
@@ -96,6 +104,7 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <div class="glass brand"><img src="logo-mark.svg" alt="" width="24" height="24"><span>Anomaly <b>Radar</b></span></div>
  <button id="layBtn" class="glass" type="button" aria-expanded="false" aria-controls="layers">שכבות</button>
  <button id="locate" class="glass" type="button" aria-label="המיקום שלי">⌖</button>
+ <button id="favBtn" class="glass" type="button" aria-label="מקומות מועדפים" aria-expanded="false">★</button>
 </div>
 <div id="layers" class="glass" role="dialog" aria-label="שכבות">
  <label>רקע <select id="base"><option value="sat">תצ"א</option><option value="street">מפה</option><option value="dark">כהה</option></select></label>
@@ -106,6 +115,8 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <label>רוח בתחנות <select id="wOn"><option value="0">כבוי</option><option value="1">מוצג</option></select></label>
  <label>אזהרות השמ"ט <select id="alOn"><option value="1">מוצג</option><option value="0">מוסתר</option></select></label>
 </div>
+<div id="favs" class="glass" role="dialog" aria-label="מקומות מועדפים"></div>
+<div id="toast" class="glass" hidden></div>
 <div id="hint" class="glass hint">לחץ על נקודה במפה לתחזית ולנתונים</div>
 <div id="alerts" hidden><button id="alBtn" type="button" aria-expanded="false"></button><ul id="alList"></ul></div>
 
@@ -119,7 +130,7 @@ body:has(#alerts:not([hidden])) .hint{display:none}
 
 <section id="sheet" aria-live="polite">
  <button class="grip" id="grip" type="button" aria-label="הגדל / הקטן"></button>
- <div class="sh-head"><div><h1 id="place">—</h1><div class="mute" id="coords" dir="ltr" style="text-align:right"></div></div><button id="close" type="button" aria-label="סגור">✕</button></div>
+ <div class="sh-head"><div><h1 id="place">—</h1><div class="mute" id="coords" dir="ltr" style="text-align:right"></div></div><div class="sh-btns"><button id="star" type="button" aria-label="שמור כמועדף">☆</button><button id="close" type="button" aria-label="סגור">✕</button></div></div>
 
  <h2>גשם שנמדד בתחנות הקרובות</h2>
  <div id="obs" class="mute">טוען…</div>
@@ -485,7 +496,7 @@ async function renderSea(lat,lon){
 }
 
 async function openAt(lat,lon){
- saved.pt=[lat,lon];save();lastOpen=Date.now();
+ saved.pt=[lat,lon];save();lastOpen=Date.now();if(typeof syncStar==='function')setTimeout(syncStar,0);
  $('hint').style.display='none';$('layers').classList.remove('open');
  if(marker)marker.setLatLng([lat,lon]);else marker=L.circleMarker([lat,lon],{radius:8,color:'#fff',weight:2,fillColor:'#ffb020',fillOpacity:1}).addTo(map);
  $('sheet').classList.add('open');
@@ -499,7 +510,44 @@ async function openAt(lat,lon){
 map.on('click',e=>openAt(e.latlng.lat,e.latlng.lng));
 $('close').onclick=()=>{$('sheet').classList.remove('open','full');if(marker){map.removeLayer(marker);marker=null}saved.pt=null;save()};
 $('grip').onclick=()=>$('sheet').classList.toggle('full');
-$('locate').onclick=()=>navigator.geolocation&&navigator.geolocation.getCurrentPosition(p=>{map.setView([p.coords.latitude,p.coords.longitude],10);openAt(p.coords.latitude,p.coords.longitude)});
+/* ---------------- my location (blue dot) ---------------- */
+let meMk=null,meAcc=null,watchId=null,mePos=null,wantCenter=false;
+function toast(t,ms=3500){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>$('toast').hidden=true,ms)}
+function onPos(p){
+ const ll=[p.coords.latitude,p.coords.longitude];mePos=ll;
+ if(!meMk){meMk=L.marker(ll,{icon:L.divIcon({className:'',iconSize:[18,18],html:'<div class="me"></div>'}),zIndexOffset:1000,keyboard:false}).bindTooltip('אתה כאן',{direction:'top'}).on('click',e=>{L.DomEvent.stop(e);openAt(ll[0],ll[1])}).addTo(map);
+  meAcc=L.circle(ll,{radius:p.coords.accuracy,color:'#2f8cff',weight:1,fillOpacity:.08,interactive:false}).addTo(map)}
+ else{meMk.setLatLng(ll);meAcc.setLatLng(ll).setRadius(p.coords.accuracy)}
+ if(wantCenter){wantCenter=false;map.setView(ll,Math.max(map.getZoom(),11));openAt(ll[0],ll[1])}
+}
+function onPosErr(e){wantCenter=false;toast(e.code===1?'אין הרשאת מיקום – יש לאשר מיקום לאתר בהגדרות הדפדפן':'לא הצלחתי לקבל מיקום כרגע',5000)}
+function startWatch(){if(!navigator.geolocation){toast('הדפדפן לא תומך במיקום');return}
+ if(watchId==null)watchId=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:30000,timeout:20000});saved.geo=1;save()}
+$('locate').onclick=()=>{if(mePos){map.setView(mePos,Math.max(map.getZoom(),11));openAt(mePos[0],mePos[1]);return}wantCenter=true;toast('מאתר מיקום…',2500);startWatch()};
+try{if(saved.geo&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(r=>{if(r.state==='granted')startWatch()}).catch(()=>{})}catch(e){}
+
+/* ---------------- favourite places ---------------- */
+let favs=Array.isArray(saved.favs)?saved.favs:[];
+const favAt=(la,lo)=>favs.findIndex(f=>km(la,lo,f.lat,f.lon)<0.3);
+function syncStar(){const p=saved.pt,on=p&&favAt(p[0],p[1])>=0;$('star').classList.toggle('on',!!on);$('star').textContent=on?'★':'☆';$('star').setAttribute('aria-label',on?'הסר ממועדפים':'שמור כמועדף')}
+function renderFavs(){
+ $('favBtn').classList.toggle('on',favs.length>0);
+ $('favs').innerHTML=favs.length?favs.map((f,i)=>`<div class="fr"><button class="go" data-i="${i}" type="button">${esc(f.name)}</button><button class="home${f.home?' on':''}" data-h="${i}" type="button" aria-label="פתח במקום הזה כשנכנסים">${f.home?'🏠 בית':'🏠'}</button><button data-d="${i}" type="button" aria-label="מחק">✕</button></div>`).join('')+'<div class="mute" style="font-size:12px;margin-top:6px">🏠 = המקום שנפתח אוטומטית כשנכנסים לאפליקציה</div>'
+  :'<div class="mute">אין עדיין מקומות מועדפים. לחץ על נקודה במפה ואז על ☆ בחלונית כדי לשמור.</div>';
+}
+function saveFavs(){saved.favs=favs;save();renderFavs();syncStar()}
+$('star').onclick=()=>{const p=saved.pt;if(!p)return;const i=favAt(p[0],p[1]);
+ if(i>=0){favs.splice(i,1);toast('הוסר מהמועדפים')}
+ else{const nm=($('place').textContent&&$('place').textContent!=='נקודה במפה'&&$('place').textContent!=='טוען…')?$('place').textContent:`${p[0].toFixed(3)}, ${p[1].toFixed(3)}`;
+  favs.push({name:nm,lat:p[0],lon:p[1],home:favs.length===0});toast(favs.length===1?`נשמר: ${nm} – וייפתח אוטומטית כשנכנסים`:`נשמר: ${nm}`)}
+ saveFavs()};
+$('favBtn').onclick=()=>{const o=$('favs').classList.toggle('open');$('favBtn').setAttribute('aria-expanded',o);$('layers').classList.remove('open')};
+$('favs').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.i!=null){const f=favs[+b.dataset.i];$('favs').classList.remove('open');map.setView([f.lat,f.lon],Math.max(map.getZoom(),11));openAt(f.lat,f.lon)}
+ else if(b.dataset.h!=null){const i=+b.dataset.h,was=favs[i].home;favs.forEach(f=>f.home=false);favs[i].home=!was;saveFavs()}
+ else if(b.dataset.d!=null){favs.splice(+b.dataset.d,1);saveFavs()}};
+map.on('click',()=>$('favs').classList.remove('open'));
+renderFavs();
 
 /* ---------------- charts ---------------- */
 const charts={};
@@ -524,7 +572,7 @@ const ro=new ResizeObserver(()=>['chIms','chMod','chTemp','chWind','chSea'].forE
 /* refresh when returning to the page */
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;loadRadar();loadObs();loadAlerts();if(saved.pt&&Date.now()-lastOpen>10*60e3)openAt(saved.pt[0],saved.pt[1])});
 setInterval(()=>{if(saved.pt&&!document.hidden)openAt(saved.pt[0],saved.pt[1])},30*60e3);
-if(saved.pt)openAt(saved.pt[0],saved.pt[1]);
+{const home=favs.find(f=>f.home);if(home){map.setView([home.lat,home.lon],Math.max(saved.z||8,10));openAt(home.lat,home.lon)}else if(saved.pt)openAt(saved.pt[0],saved.pt[1])}
 drawScale();
 }
 </script>
