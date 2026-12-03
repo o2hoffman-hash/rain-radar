@@ -538,7 +538,7 @@ function renderFavs(){
 function saveFavs(){saved.favs=favs;save();renderFavs();syncStar()}
 $('star').onclick=()=>{const p=saved.pt;if(!p)return;const i=favAt(p[0],p[1]);
  if(i>=0){favs.splice(i,1);toast('הוסר מהמועדפים')}
- else{const nm=($('place').textContent&&$('place').textContent!=='נקודה במפה'&&$('place').textContent!=='טוען…')?$('place').textContent:`${p[0].toFixed(3)}, ${p[1].toFixed(3)}`;
+ else{const pt=$('place').textContent;const nm=pt&&pt!=='נקודה במפה'&&pt!=='טוען…'?pt:lastLoc?`ליד ${lastLoc.name}`:`${p[0].toFixed(3)}, ${p[1].toFixed(3)}`;
   favs.push({name:nm,lat:p[0],lon:p[1],home:favs.length===0});toast(favs.length===1?`נשמר: ${nm} – וייפתח אוטומטית כשנכנסים`:`נשמר: ${nm}`)}
  saveFavs()};
 $('favBtn').onclick=()=>{const o=$('favs').classList.toggle('open');$('favBtn').setAttribute('aria-expanded',o);$('layers').classList.remove('open')};
