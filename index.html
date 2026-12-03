@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261203063322">
+<meta name="build" content="20261203104117">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -61,6 +61,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #toast{position:fixed;z-index:800;left:50%;transform:translateX(-50%);bottom:calc(120px + var(--safe-b));padding:8px 14px;font-size:14px;white-space:nowrap}
 .fav{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 17px/1 Heebo,sans-serif;color:#1a1200;background:#ffcf00;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.6)}.fav.home{font-size:20px}
 #upd{position:fixed;z-index:900;left:50%;transform:translateX(-50%);top:calc(110px + env(safe-area-inset-top,0px));min-height:44px;padding:0 18px;border-radius:22px;background:#2f8cff;color:#fff;border:0;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.5);white-space:nowrap}
+.dg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.dc b{display:block;font-size:12px;font-variant-numeric:tabular-nums}.dc span{font-size:11px;color:var(--mute)}.db{height:44px;display:flex;align-items:flex-end;justify-content:center;background:#132634;border-radius:4px}.db i{display:block;width:60%;background:#3fa9f5;border-radius:3px 3px 0 0}
 .me{width:18px;height:18px;border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,140,255,.25),0 1px 4px rgba(0,0,0,.5)}
 h2{font-size:15px;margin:18px 0 6px;color:#cfe3f2}
 .mute{color:var(--mute);font-size:13px}
@@ -113,7 +114,7 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <label>רקע <select id="base"><option value="sat">תצ"א</option><option value="street">מפה</option><option value="dark">כהה</option></select></label>
  <label>מכ"ם <select id="src"><option value="ims">השירות המטאורולוגי</option><option value="rv">RainViewer (אזורי)</option><option value="off">כבוי</option></select></label>
  <label>שקיפות <input id="op" type="range" min="20" max="100" value="75"></label>
- <label>נתוני תחנות <select id="stP"><option value="off">כבוי</option><option value="td">טמפרטורה</option><option value="r1">גשם · שעה אחרונה</option><option value="r3">גשם · 3 שעות</option><option value="r24">גשם · 24 שעות</option><option value="r48">גשם · 48 שעות</option></select></label>
+ <label>נתוני תחנות <select id="stP"><option value="off">כבוי</option><option value="td">טמפרטורה</option><option value="rd0">גשם · מ-08:00 היום</option><option value="rd1">גשם · אתמול 08–08</option><option value="r1">גשם · שעה אחרונה</option><option value="r3">גשם · 3 שעות</option><option value="r24">גשם · 24 שעות</option><option value="r48">גשם · 48 שעות</option></select></label>
  <label>מפת טמפרטורה <select id="tOn"><option value="0">כבוי</option><option value="1">מוצג</option></select></label>
  <label>רוח בתחנות <select id="wOn"><option value="0">כבוי</option><option value="1">מוצג</option></select></label>
  <label>אזהרות השמ"ט <select id="alOn"><option value="1">מוצג</option><option value="0">מוסתר</option></select></label>
@@ -273,8 +274,8 @@ loadRadar(true);setInterval(loadRadar,60e3);setInterval(tick,15e3);
 /* ---------------- stations layer ---------------- */
 let obs=null,stLayer=L.layerGroup();
 const COLS=['#0165ef','#00c3c9','#01d31c','#7cff21','#ffcf00','#ff7d01','#e10a12'];
-const STEPS={r1:[0,.5,1,2,5,10,20],r3:[0,1,2,5,10,20,40],r24:[0,.5,2,5,10,20,40],r48:[0,1,5,10,20,40,80]};
-const PNAME={r1:'בשעה האחרונה',r3:'ב-3 ש\'',r24:'ב-24 ש\'',r48:'ב-48 ש\''};
+const STEPS={rd0:[0,.5,2,5,10,20,40],rd1:[0,.5,2,5,10,20,40],r1:[0,.5,1,2,5,10,20],r3:[0,1,2,5,10,20,40],r24:[0,.5,2,5,10,20,40],r48:[0,1,5,10,20,40,80]};
+const PNAME={rd0:'מ-08:00 היום',rd1:'אתמול 08:00–היום 08:00',r1:'בשעה האחרונה',r3:'ב-3 ש\'',r24:'ב-24 ש\'',r48:'ב-48 ש\''};
 let per=saved.per||'r24';$('stP').value=per;
 const rainColor=v=>{const s=STEPS[per];let c=COLS[0];s.forEach((t,i)=>{if(v>=t)c=COLS[i]});return c};
 function drawStations(){
@@ -328,9 +329,12 @@ const f1=v=>v==null?'—':(+v).toFixed(1);
 function renderObs(lat,lon){
  if(!obs){$('obs').innerHTML='<span class="mute">נתוני התחנות עוד לא זמינים</span>';return}
  const near=obs.stations.map(s=>({...s,d:km(lat,lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d).slice(0,3);
- $('obs').innerHTML=`<table><thead><tr><th>תחנה</th><th class="n">שעה</th><th class="n">3 ש'</th><th class="n">24 ש'</th><th class="n">48 ש'</th></tr></thead><tbody>${
-  near.map(s=>`<tr><td>${esc(s.name)} <span class="mute">${s.d.toFixed(0)} ק"מ</span></td><td class="n">${f1(s.r1)}</td><td class="n">${f1(s.r3)}</td><td class="n">${f1(s.r24)}</td><td class="n">${f1(s.r48)}</td></tr>`).join('')}</tbody></table>
-  <div class="mute" style="font-size:12px">מ"מ · מדידה אחרונה ${esc((near[0]?.t||'').slice(11,16))} (שעון חורף)</div>`;
+ $('obs').innerHTML=`<table><thead><tr><th>תחנה</th><th class="n">שעה</th><th class="n">מ-08:00</th><th class="n">אתמול</th><th class="n">48 ש'</th></tr></thead><tbody>${
+  near.map(s=>`<tr><td>${esc(s.name)} <span class="mute">${s.d.toFixed(0)} ק"מ</span></td><td class="n">${f1(s.r1)}</td><td class="n">${f1(s.rd0)}</td><td class="n">${f1(s.rd1)}</td><td class="n">${f1(s.r48)}</td></tr>`).join('')}</tbody></table>
+  <div class="mute" style="font-size:12px">מ"מ · "אתמול" = יממת גשם 08:00–08:00 · מדידה אחרונה ${esc((near[0]?.t||'').slice(11,16))} (שעון חורף)</div>${
+  near[0]&&near[0].days?`<div class="days"><div class="mute" style="font-size:12px;margin:8px 0 4px">ימי גשם אחרונים (08:00–08:00) · ${esc(near[0].name)}</div><div class="dg">${
+   near[0].days.slice().reverse().map(([d,v,ok])=>{const mx=Math.max(1,...near[0].days.map(x=>x[1]||0));return `<div class="dc"><div class="db"><i style="height:${v?Math.max(4,v/mx*100):0}%"></i></div><b>${v==null?'—':v.toFixed(1)}${v!=null&&!ok?'*':''}</b><span>${esc(d.slice(8,10)+'/'+d.slice(5,7))}</span></div>`}).join('')
+  }</div>${near[0].days.some(x=>x[1]!=null&&!x[2])?'<div class="mute" style="font-size:11px">* חסרים נתונים לחלק מהשעות</div>':''}</div>`:''}`;
 }
 async function renderIms(lat,lon){
  try{if(!imsFc||Date.now()-imsFc._t>30*60e3){imsFc=await (await fetch(DATA+'ims_fc.json',{cache:'no-store'})).json();imsFc._t=Date.now()}}catch(e){imsFc=null}

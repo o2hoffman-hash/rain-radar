@@ -83,8 +83,6 @@ def collect_obs(out):
             "td": num(v.get("TD")), "rh": num(v.get("RH")), "ws": num(v.get("WS")), "wsmax": num(v.get("WSmax")), "wd": num(v.get("WD")),  # m/s, degrees (from)
         })
     stations.sort(key=lambda s: s["id"])
-    wjson(f"{out}/latest_obs.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                       "time_zone": "IST (UTC+2)", "stations": stations})
 
     # hourly archive: sum 10-minute Rain into the hour it ends in, per station
     hourly = {}
@@ -111,6 +109,40 @@ def collect_obs(out):
         for sid, hrs in sts.items():
             arc["stations"].setdefault(sid, {}).update(hrs)
         wjson(path, arc)
+    # ---- rain days 08:00 -> 08:00 (Israel standard time, the IMS convention) ----
+    if times:
+        now = datetime.strptime(times[-1], "%Y-%m-%d %H:%M:%S")
+        day0 = now.replace(hour=8, minute=0, second=0)
+        if now < day0:
+            day0 -= timedelta(days=1)
+        months = {(day0 - timedelta(days=k)).strftime("%Y-%m") for k in range(9)}
+        arcs = {m: rjson(f"{out}/obs_hourly/{m}.json", {"stations": {}})["stations"] for m in months}
+
+        def hour_mm(sid, t):
+            return (arcs.get(t.strftime("%Y-%m")) or {}).get(sid, {}).get(t.strftime("%d %H"))
+
+        charts = d.get("hourly_observations_charts", {})
+        for st in stations:
+            sid = str(st["id"])
+            series = (((charts.get(sid) or {}).get("parameters") or {}).get("Rain") or {}).get("times") or {}
+            tot, seen = 0.0, False
+            for ts, val in series.items():
+                r = num(val)
+                t = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")
+                if r is not None and day0 < t <= now:
+                    tot += r
+                    seen = True
+            st["rd0"] = round(tot, 1) if seen else None          # since 08:00 today
+            days = []
+            for k in range(1, 8):                                 # last 7 complete rain days
+                start = day0 - timedelta(days=k)
+                vals = [hour_mm(sid, start + timedelta(hours=h)) for h in range(24)]
+                got = [v for v in vals if v is not None]
+                days.append([start.strftime("%Y-%m-%d"), round(sum(got), 1) if got else None, len(got) == 24])
+            st["rd1"] = days[0][1]                                # yesterday 08:00 -> today 08:00
+            st["days"] = days
+    wjson(f"{out}/latest_obs.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                       "time_zone": "IST (UTC+2)", "rain_day": "08:00-08:00 IST", "stations": stations})
     print(f"obs: {len(stations)} stations, latest {times[-1] if times else '-'}")
     try:
         collect_alerts(out)
