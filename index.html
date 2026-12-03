@@ -58,6 +58,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #favs .fr button{min-height:40px;padding:0 10px}#favs .go{flex:1;text-align:start;background:transparent;border:0}
 #favs .home.on{color:#ffcf00;border-color:#ffcf00}
 #toast{position:fixed;z-index:800;left:50%;transform:translateX(-50%);bottom:calc(120px + var(--safe-b));padding:8px 14px;font-size:14px;white-space:nowrap}
+.fav{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 17px/1 Heebo,sans-serif;color:#1a1200;background:#ffcf00;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.6)}.fav.home{font-size:20px}
 .me{width:18px;height:18px;border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,140,255,.25),0 1px 4px rgba(0,0,0,.5)}
 h2{font-size:15px;margin:18px 0 6px;color:#cfe3f2}
 .mute{color:var(--mute);font-size:13px}
@@ -531,7 +532,16 @@ try{if(saved.geo&&navigator.permissions)navigator.permissions.query({name:'geolo
 let favs=Array.isArray(saved.favs)?saved.favs:[];
 const favAt=(la,lo)=>favs.findIndex(f=>km(la,lo,f.lat,f.lon)<0.3);
 function syncStar(){const p=saved.pt,on=p&&favAt(p[0],p[1])>=0;$('star').classList.toggle('on',!!on);$('star').textContent=on?'★':'☆';$('star').setAttribute('aria-label',on?'הסר ממועדפים':'שמור כמועדף')}
+let favLayer=L.layerGroup().addTo(map);
+function drawFavMarkers(){
+ favLayer.clearLayers();
+ favs.forEach(f=>{
+  const ic=L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,15],html:`<div class="fav${f.home?' home':''}">${f.home?'⌂':'★'}</div>`});
+  L.marker([f.lat,f.lon],{icon:ic,zIndexOffset:900,keyboard:false}).bindTooltip(esc(f.name),{direction:'top',offset:[0,-12]}).on('click',e=>{L.DomEvent.stop(e);openAt(f.lat,f.lon)}).addTo(favLayer);
+ });
+}
 function renderFavs(){
+ drawFavMarkers();
  $('favBtn').classList.toggle('on',favs.length>0);
  $('favs').innerHTML=favs.length?favs.map((f,i)=>`<div class="fr"><button class="go" data-i="${i}" type="button">${esc(f.name)}</button><button class="home${f.home?' on':''}" data-h="${i}" type="button" aria-label="פתח במקום הזה כשנכנסים">${f.home?'🏠 בית':'🏠'}</button><button data-d="${i}" type="button" aria-label="מחק">✕</button></div>`).join('')+'<div class="mute" style="font-size:12px;margin-top:6px">🏠 = המקום שנפתח אוטומטית כשנכנסים לאפליקציה</div>'
   :'<div class="mute">אין עדיין מקומות מועדפים. לחץ על נקודה במפה ואז על ☆ בחלונית כדי לשמור.</div>';
