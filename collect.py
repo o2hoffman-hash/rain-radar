@@ -191,14 +191,17 @@ def collect_fc(out):
         except Exception as e:  # skip a town that fails, keep going
             print("skip", lid, e)
             return None
-        hrs, created = [], None
+        hrs, created, daily = [], None, []
         for day in sorted(d.get("forecast_data", {})):
             for hh, v in sorted((d["forecast_data"][day].get("hourly") or {}).items()):
                 hrs.append([v.get("forecast_time", f"{day} {hh}:00")[:16], num(v.get("rain")), num(v.get("rain_chance")),
                             num(v.get("wind_speed")), num(v.get("gust_speed")), wdir.get(str(v.get("wind_direction_id"))),
                             num(v.get("precise_temperature") or v.get("temperature"))])
                 created = created or v.get("created")
-        return {"id": int(lid), "name": li.get("name"), "lat": num(li.get("lat")), "lon": num(li.get("lon")), "h": hrs, "_c": created}
+            dd = d["forecast_data"][day].get("daily") or {}
+            if dd:
+                daily.append([day, dd.get("weather_code"), num(dd.get("minimum_temperature")), num(dd.get("maximum_temperature"))])
+        return {"id": int(lid), "name": li.get("name"), "lat": num(li.get("lat")), "lon": num(li.get("lon")), "h": hrs, "d": daily, "_c": created}
 
     with ThreadPoolExecutor(6) as ex:
         result = [r for r in ex.map(one, locs.items()) if r]
@@ -207,8 +210,12 @@ def collect_fc(out):
         r.pop("_c", None)
     print(f"fc fetch took {time.time() - t0:.0f}s")
     stamp = datetime.now(timezone.utc)
-    obj = {"updated": stamp.isoformat(timespec="seconds"), "issued": issued,
-           "time_zone": "Israel local time", "fields": ["time", "rain_mm", "rain_chance_pct", "wind_kmh", "gust_kmh", "wind_from_deg", "temp_c"], "locations": result}
+    codes = {k: (v or {}).get("desc") for k, v in (first.get("weather_codes") or {}).items()}
+    country = {day: ((first["forecast_data"][day].get("country") or {}).get("description") or "").strip()
+               for day in sorted(first.get("forecast_data") or {})}
+    obj = {"codes": codes, "country": country, "updated": stamp.isoformat(timespec="seconds"), "issued": issued,
+           "time_zone": "Israel local time", "fields": ["time", "rain_mm", "rain_chance_pct", "wind_kmh", "gust_kmh", "wind_from_deg", "temp_c"],
+           "daily_fields": ["date", "weather_code", "min_c", "max_c"], "locations": result}
     wjson(f"{out}/ims_fc.json", obj)
     wjson(f"{out}/ims_fc_archive/{stamp:%Y-%m}/{stamp:%Y-%m-%d_%H}.json.gz", obj, gz=True)
     print(f"fc: {len(result)} towns, issued {issued}")
