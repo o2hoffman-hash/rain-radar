@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261204112520">
+<meta name="build" content="20261204112722">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -92,11 +92,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .wk{cursor:pointer}.wk .tt{white-space:nowrap}.wk .tt small{display:block;color:var(--mute);font-size:11.5px}
 .wk .ic{font-size:20px;text-align:center;width:1.6em}
 .wk .rn{min-width:4.2em}.wk .rn b{display:block}
-.wk .bar{height:6px;margin-top:4px;background:#132634;border-radius:3px;position:relative;overflow:hidden}.wk .bar i{position:absolute;top:0;bottom:0;background:#3fa9f580;border-radius:3px}.wk .bar u{position:absolute;top:0;bottom:0;width:2px;background:#cfe9ff}
+.wk .rbar{height:6px;margin-top:4px;background:#132634;border-radius:3px;position:relative;overflow:hidden}.wk .rbar i{position:absolute;top:0;bottom:0;background:#3fa9f580;border-radius:3px}.wk .rbar u{position:absolute;top:0;bottom:0;width:2px;background:#cfe9ff}
 .wk .pc{color:var(--hot)}.wk .wd{color:#9fe0b0}
 .wk.unc{opacity:.55}.wkxr td{padding:0}
 .wkx{font-size:13.5px;color:#cfe3f2;padding:8px 2px 12px;border-bottom:1px solid var(--line);line-height:1.55}
-.adv{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}.adv summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--mute);font-size:14px}
+.adv{margin-top:16px}.adv summary{min-height:48px;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14.5px;font-weight:500;color:#cfe3f2;background:#132634;border:1px solid var(--line);border-radius:12px;padding:0 14px;list-style:none}.adv summary::-webkit-details-marker{display:none}.adv .chev{display:inline-block;transition:transform .2s;color:var(--rain)}.adv[open] .chev{transform:rotate(180deg)}.adv[open] summary{margin-bottom:8px}
 @media(max-width:899px){
  #sheet,#sheet.full{max-height:75vh;max-height:75dvh;height:75vh;height:75dvh}
  .grip{display:none}
@@ -206,7 +206,7 @@ body:has(#alerts:not([hidden])) .hint{display:none}
   <div id="wkRows"></div>
  </div>
 
- <details class="adv" id="adv"><summary>למתקדמים · מודלים, אנסמבל, גלים</summary>
+ <details class="adv" id="adv"><summary><span class="chev">▾</span>עוד נתונים: כל המודלים, אנסמבל, גלים</summary>
   <div class="big"><div><b id="s24">—</b> <span class="mute">ממוצע מודלים 24 ש'</span></div><div><b id="e24" style="color:#7cc6ff">—</b> <span class="mute">ECMWF</span></div><div class="p"><b id="p24">—</b> <span class="mute">אנסמבל</span></div></div>
   <table style="margin-top:8px"><thead><tr><th>מודל</th><th class="n">24 ש'</th><th class="n">48 ש'</th><th class="n">72 ש'</th><th class="n">הטיה*</th></tr></thead><tbody id="rows"></tbody></table>
   <div class="mute" style="font-size:12px;margin-top:4px">* הטיה בכמות בבדיקה מול 6 תחנות, עונת 2024/25, תחזית יום מראש. מינוס = חזה פחות ממה שירד. "—" = לא נבדק.</div>
@@ -500,7 +500,7 @@ function renderWeek(){
    return `<tr class="wk${i>=5?' unc':''}" data-i="${i}"><td class="tt">${i===0?'היום':dayName(d.d)}<small>${esc(d.d.slice(8,10)+'/'+d.d.slice(5,7))}</small></td>
    <td class="ic" title="${esc(d.txt||'')}">${d.ico}</td>
    <td class="n">${d.tmax!=null?Math.round(d.tmax)+'°':'—'}<span class="mute">/${d.tmin!=null?Math.round(d.tmin)+'°':'—'}</span></td>
-   <td class="n rn"><b>${d.rain>=0.05?(d.rain<10?d.rain.toFixed(1):Math.round(d.rain)):'0'}</b>${lo!=null?`<div class="bar" title="טווח המודלים ${lo.toFixed(0)}–${hi.toFixed(0)}"><i style="right:${pos(lo)}%;width:${Math.max(2,pos(hi)-pos(lo))}%"></i><u style="right:${pos(d.rain||0)}%"></u></div>`:''}</td>
+   <td class="n rn"><b>${d.rain>=0.05?(d.rain<10?d.rain.toFixed(1):Math.round(d.rain)):'0'}</b>${lo!=null?`<div class="rbar" title="טווח המודלים ${lo.toFixed(0)}–${hi.toFixed(0)}"><i style="right:${pos(lo)}%;width:${Math.max(2,pos(hi)-pos(lo))}%"></i><u style="right:${pos(d.rain||0)}%"></u></div>`:''}</td>
    <td class="n pc">${d.ch!=null?Math.round(d.ch)+'%':''}</td><td class="n wd">${d.w!=null?Math.round(d.w):''}</td></tr>`}).join('')}</tbody></table>
  <div class="mute" style="font-size:11.5px;margin-top:6px">מקס'/מינ' בצלזיוס · גשם: כמות ליום, הפס מתחת = טווח המודלים, הקו = התחזית · סיכוי מרבי · משבים בקמ"ש. ימים 6–7 פחות ודאיים. לחיצה על יום מציגה את דברי החזאי.</div>`;
 }
