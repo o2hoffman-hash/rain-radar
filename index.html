@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261204061840">
+<meta name="build" content="20261204062603">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -550,7 +550,7 @@ try{if(saved.geo&&navigator.permissions)navigator.permissions.query({name:'geolo
 /* ---------------- home: kibbutz Nitzanim (fixed) ---------------- */
 const HOME={name:'ניצנים',lat:31.7175,lon:34.6356};
 L.marker([HOME.lat,HOME.lon],{icon:L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div class="homeMk">⌂</div>'}),zIndexOffset:2000,keyboard:false})
- .bindTooltip('ניצנים',{permanent:true,direction:'top',offset:[0,-18],className:'homeLbl'})
+ .bindTooltip('ניצנים',{direction:'top',offset:[0,-18],className:'homeLbl'})
  .on('click',e=>{L.DomEvent.stop(e);openAt(HOME.lat,HOME.lon)}).addTo(map);
 $('homeBtn').onclick=()=>{map.setView([HOME.lat,HOME.lon],Math.max(map.getZoom(),11));openAt(HOME.lat,HOME.lon)};
 
