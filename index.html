@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261204112029">
+<meta name="build" content="20261204112520">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -86,12 +86,15 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .tab{padding-top:4px}
 .nowmore{margin-top:12px;display:grid;gap:6px;font-size:14px}
 .fig.all{height:230px;margin-top:10px}
-.wk{display:grid;grid-template-columns:3.6em 1.7em 4.4em minmax(0,1fr) 3em 3.2em;align-items:center;gap:6px;min-height:50px;border-bottom:1px solid var(--line);font-size:14.5px;font-variant-numeric:tabular-nums;cursor:pointer}
-.wk .ic{font-size:20px;text-align:center}.wk .tt{white-space:nowrap}.wk .tt small{color:var(--mute)}
-.wk .rn{display:flex;align-items:center;gap:6px}.wk .rn b{min-width:2.4em}
-.wk .bar{flex:1;height:8px;background:#132634;border-radius:4px;position:relative}.wk .bar i{position:absolute;top:0;bottom:0;background:#3fa9f566;border-radius:4px}.wk .bar u{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--rain);border-radius:2px}
-.wk .pc{color:var(--hot);text-align:left}.wk .wd{color:#9fe0b0;text-align:left;font-size:13px}
-.wk.unc{opacity:.55}
+.wkt{width:100%;border-collapse:collapse;font-size:14.5px;font-variant-numeric:tabular-nums}
+.wkt th{font-size:11.5px;color:var(--mute);font-weight:500;padding:4px 3px;border-bottom:1px solid var(--line)}
+.wkt td{padding:9px 3px;border-bottom:1px solid var(--line);vertical-align:middle}
+.wk{cursor:pointer}.wk .tt{white-space:nowrap}.wk .tt small{display:block;color:var(--mute);font-size:11.5px}
+.wk .ic{font-size:20px;text-align:center;width:1.6em}
+.wk .rn{min-width:4.2em}.wk .rn b{display:block}
+.wk .bar{height:6px;margin-top:4px;background:#132634;border-radius:3px;position:relative;overflow:hidden}.wk .bar i{position:absolute;top:0;bottom:0;background:#3fa9f580;border-radius:3px}.wk .bar u{position:absolute;top:0;bottom:0;width:2px;background:#cfe9ff}
+.wk .pc{color:var(--hot)}.wk .wd{color:#9fe0b0}
+.wk.unc{opacity:.55}.wkxr td{padding:0}
 .wkx{font-size:13.5px;color:#cfe3f2;padding:8px 2px 12px;border-bottom:1px solid var(--line);line-height:1.55}
 .adv{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}.adv summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--mute);font-size:14px}
 @media(max-width:899px){
@@ -388,7 +391,7 @@ const MODELS=[
  ['cma_grapes_global','CMA סין','#c9a26b','—']];
 
 /* weather icons: IMS codes via their Hebrew description, ECMWF via WMO codes */
-const icoTxt=t=>{t=t||'';return /רעמ|ברק/.test(t)?'⛈':/שלג/.test(t)?'❄️':/קל|טפטוף|מקומי|ממטרים קלים/.test(t)&&/גשם|ממטר/.test(t)?'🌦':/גשם|ממטר/.test(t)?'🌧':/ערפל|אביך|חול|אבק/.test(t)?'🌫':/חלקית|בהיר חלקית/.test(t)?'⛅':/מעונן/.test(t)?'☁️':/בהיר|נאה/.test(t)?'☀️':'·'};
+const icoTxt=t=>{t=t||'';return /רעמ|ברק/.test(t)?'⛈':/שלג/.test(t)?'🌨':/קרה/.test(t)?'❄️':/יתכן גשם|גשם קל/.test(t)?'🌦':/גשום|גשם/.test(t)?'🌧':/ערפל|אביך|חול|אבק|הביל/.test(t)?'🌫':/סוער|רוחות/.test(t)?'🌬':/חלקית/.test(t)?'⛅':/מעונן/.test(t)?'☁️':/בהיר|חם/.test(t)?'☀️':/קר/.test(t)?'🌤':'·'};
 const icoWmo=c=>c==null?'·':c>=95?'⛈':c>=71&&c<=77||c===85||c===86?'❄️':c>=80?'🌧':c>=61?'🌧':c>=51?'🌦':c>=45?'🌫':c===3?'☁️':c>=1?'⛅':'☀️';
 
 async function loadIms(){try{if(!imsFc||Date.now()-imsFc._t>30*60e3){imsFc=await (await fetch(DATA+'ims_fc.json',{cache:'no-store'})).json();imsFc._t=Date.now()}}catch(e){}return imsFc}
@@ -490,20 +493,21 @@ function compose(){
 
 function renderWeek(){
  if(!P||!P.days)return;
- const ds=P.days,top=Math.max(5,...ds.map(d=>Math.max(d.rain||0,d.md?maxOf(d.md):0)));
- $('wkSrc').textContent=P.loc?`השירות המטאורולוגי · ${P.loc.name} · הפס = טווח המודלים, הקו = התחזית`:'ECMWF · הפס = טווח המודלים, הקו = התחזית';
- $('wkRows').innerHTML=ds.map((d,i)=>{
-  const lo=d.md?minOf(d.md):null,hi=d.md?maxOf(d.md):null,pos=v=>`${Math.min(100,v/top*100)}%`;
-  return `<div class="wk${i>=5?' unc':''}" data-i="${i}" role="button" tabindex="0"><span class="tt">${i===0?'היום':dayName(d.d)} <small>${esc(d.d.slice(8,10)+'/'+d.d.slice(5,7))}</small></span>
-   <span class="ic" title="${esc(d.txt||'')}">${d.ico}</span><span>${d.tmax!=null?Math.round(d.tmax)+'°':'—'}<span class="mute">/${d.tmin!=null?Math.round(d.tmin)+'°':'—'}</span></span>
-   <span class="rn"><b>${d.rain>=0.05?(d.rain<10?d.rain.toFixed(1):Math.round(d.rain)):'0'}</b><span class="bar">${lo!=null?`<i style="inset-inline-start:${pos(lo)};width:calc(${pos(hi)} - ${pos(lo)} + 3px)"></i>`:''}<u style="inset-inline-start:${pos(d.rain||0)}"></u></span></span>
-   <span class="pc">${d.ch!=null?Math.round(d.ch)+'%':''}</span><span class="wd">${d.w!=null?Math.round(d.w):''}</span></div>`}).join('')+
-  `<div class="mute" style="font-size:11.5px;margin-top:6px">מ"מ ליום · סיכוי מרבי · משבים קמ"ש. ימים 6–7 פחות ודאיים. לחיצה על יום מציגה את דברי החזאי.</div>`;
+ const ds=P.days,top=Math.max(5,...ds.map(d=>Math.max(d.rain||0,d.md?maxOf(d.md):0))),pos=v=>Math.min(100,v/top*100);
+ $('wkSrc').textContent=P.loc?`השירות המטאורולוגי · ${P.loc.name}`:'ECMWF';
+ $('wkRows').innerHTML=`<table class="wkt"><thead><tr><th>יום</th><th></th><th class="n">מקס'/מינ'</th><th class="n">גשם מ"מ</th><th class="n">סיכוי</th><th class="n">משבים</th></tr></thead><tbody>${
+  ds.map((d,i)=>{const lo=d.md?minOf(d.md):null,hi=d.md?maxOf(d.md):null;
+   return `<tr class="wk${i>=5?' unc':''}" data-i="${i}"><td class="tt">${i===0?'היום':dayName(d.d)}<small>${esc(d.d.slice(8,10)+'/'+d.d.slice(5,7))}</small></td>
+   <td class="ic" title="${esc(d.txt||'')}">${d.ico}</td>
+   <td class="n">${d.tmax!=null?Math.round(d.tmax)+'°':'—'}<span class="mute">/${d.tmin!=null?Math.round(d.tmin)+'°':'—'}</span></td>
+   <td class="n rn"><b>${d.rain>=0.05?(d.rain<10?d.rain.toFixed(1):Math.round(d.rain)):'0'}</b>${lo!=null?`<div class="bar" title="טווח המודלים ${lo.toFixed(0)}–${hi.toFixed(0)}"><i style="right:${pos(lo)}%;width:${Math.max(2,pos(hi)-pos(lo))}%"></i><u style="right:${pos(d.rain||0)}%"></u></div>`:''}</td>
+   <td class="n pc">${d.ch!=null?Math.round(d.ch)+'%':''}</td><td class="n wd">${d.w!=null?Math.round(d.w):''}</td></tr>`}).join('')}</tbody></table>
+ <div class="mute" style="font-size:11.5px;margin-top:6px">מקס'/מינ' בצלזיוס · גשם: כמות ליום, הפס מתחת = טווח המודלים, הקו = התחזית · סיכוי מרבי · משבים בקמ"ש. ימים 6–7 פחות ודאיים. לחיצה על יום מציגה את דברי החזאי.</div>`;
 }
 $('wkRows').addEventListener('click',e=>{const r=e.target.closest('.wk');if(!r)return;const nx=r.nextElementSibling;
- if(nx&&nx.classList.contains('wkx')){nx.remove();return}
+ if(nx&&nx.classList.contains('wkxr')){nx.remove();return}
  const d=P.days[+r.dataset.i];const t=d.country||(d.txt?`${d.txt}`:'');if(!t)return;
- r.insertAdjacentHTML('afterend',`<div class="wkx">${esc(t)}${d.country?'<div class="mute" style="font-size:11.5px;margin-top:4px">תחזית החזאי לכל הארץ · השירות המטאורולוגי</div>':''}</div>`)});
+ r.insertAdjacentHTML('afterend',`<tr class="wkxr"><td colspan="6"><div class="wkx">${esc(t)}${d.country?'<div class="mute" style="font-size:11.5px;margin-top:4px">תחזית החזאי לכל הארץ · השירות המטאורולוגי</div>':''}</div></td></tr>`)});
 
 /* ---- sea (only near the coast) ---- */
 const SEA=[[0.1,'שקט'],[0.5,'נוח'],[1.25,'גלי'],[2.5,'גבה גלים'],[4,'רוגש'],[6,'סוער'],[9,'גבוה'],[99,'זועף']];
