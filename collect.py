@@ -111,38 +111,46 @@ def collect_obs(out):
         wjson(path, arc)
     # ---- rain days 08:00 -> 08:00 (Israel standard time, the IMS convention) ----
     if times:
-        now = datetime.strptime(times[-1], "%Y-%m-%d %H:%M:%S")
-        day0 = now.replace(hour=8, minute=0, second=0)
+        # rain day = 08:00 -> 08:00 Israel standard time, decided by the clock (not by the
+        # newest IMS reading, which lags ~20-30 min), so the counter resets right at 08:00
+        now = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=2)
+        day0 = now.replace(hour=8, minute=0, second=0, microsecond=0)
         if now < day0:
             day0 -= timedelta(days=1)
         months = {(day0 - timedelta(days=k)).strftime("%Y-%m") for k in range(9)}
         arcs = {m: rjson(f"{out}/obs_hourly/{m}.json", {"stations": {}})["stations"] for m in months}
-
-        def hour_mm(sid, t):
-            return (arcs.get(t.strftime("%Y-%m")) or {}).get(sid, {}).get(t.strftime("%d %H"))
-
         charts = d.get("hourly_observations_charts", {})
+
         for st in stations:
             sid = str(st["id"])
             series = (((charts.get(sid) or {}).get("parameters") or {}).get("Rain") or {}).get("times") or {}
-            tot, seen = 0.0, False
+            slots = {}
             for ts, val in series.items():
                 r = num(val)
-                t = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")
-                if r is not None and day0 < t <= now:
-                    tot += r
-                    seen = True
-            st["rd0"] = round(tot, 1) if seen else None          # since 08:00 today
+                if r is not None:
+                    slots[datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")] = r
+
+            def hour_mm(t):  # hour starting t: from the 10-min series when complete, else the archive
+                vals = [slots.get(t + timedelta(minutes=10 * k)) for k in range(1, 7)]
+                if all(v is not None for v in vals):
+                    return sum(vals)
+                return (arcs.get(t.strftime("%Y-%m")) or {}).get(sid, {}).get(t.strftime("%d %H"))
+
+            after = [v for t, v in slots.items() if t > day0]
+            st["rd0"] = round(sum(after), 1) if after else None   # since 08:00 today (None = no reading yet)
             days = []
-            for k in range(1, 8):                                 # last 7 complete rain days
+            for k in range(1, 8):                                  # last 7 complete rain days
                 start = day0 - timedelta(days=k)
-                vals = [hour_mm(sid, start + timedelta(hours=h)) for h in range(24)]
+                vals = [hour_mm(start + timedelta(hours=h)) for h in range(24)]
                 got = [v for v in vals if v is not None]
                 days.append([start.strftime("%Y-%m-%d"), round(sum(got), 1) if got else None, len(got) == 24])
-            st["rd1"] = days[0][1]                                # yesterday 08:00 -> today 08:00
+            st["rd1"] = days[0][1]
             st["days"] = days
+        rain_day_start = day0.strftime("%Y-%m-%d %H:%M")
+    else:
+        rain_day_start = None
     wjson(f"{out}/latest_obs.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                       "time_zone": "IST (UTC+2)", "rain_day": "08:00-08:00 IST", "stations": stations})
+                                       "time_zone": "IST (UTC+2)", "rain_day": "08:00-08:00 IST", "rain_day_start": rain_day_start, "stations": stations})
     print(f"obs: {len(stations)} stations, latest {times[-1] if times else '-'}")
     try:
         collect_alerts(out)
