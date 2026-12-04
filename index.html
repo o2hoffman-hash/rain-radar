@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261204062603">
+<meta name="build" content="20261204062923">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -70,6 +70,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .homeMk{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 22px/1 Heebo,sans-serif;color:#ffcf00;background:#0d1620;border:3px solid #ffcf00;box-shadow:0 0 0 2px #0d1620,0 2px 8px rgba(0,0,0,.6)}
 .leaflet-tooltip.homeLbl{background:#ffcf00;color:#0d1620;border:0;font:700 14px Heebo,sans-serif;padding:3px 9px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.5)}.leaflet-tooltip.homeLbl::before{display:none}
 #homeBtn{font-weight:700;color:#ffcf00}
+.hb{min-height:34px;border-radius:17px;font-size:13px;padding:0 12px}
 .me{width:18px;height:18px;border-radius:50%;background:#2f8cff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,140,255,.25),0 1px 4px rgba(0,0,0,.5)}
 h2{font-size:15px;margin:18px 0 6px;color:#cfe3f2}
 .mute{color:var(--mute);font-size:13px}
@@ -116,9 +117,10 @@ body:has(#alerts:not([hidden])) .hint{display:none}
  <div class="glass brand"><img src="logo-mark.svg" alt="" width="24" height="24"><span>Anomaly <b>Radar</b></span></div>
  <button id="layBtn" class="glass" type="button" aria-expanded="false" aria-controls="layers">שכבות</button>
  <button id="locate" class="glass" type="button" aria-label="המיקום שלי">⌖</button>
- <button id="homeBtn" class="glass" type="button" aria-label="ניצנים">⌂ ניצנים</button>
+ <button id="homeBtn" class="glass" type="button" aria-label="הבית שלי">⌂</button>
 </div>
 <div id="layers" class="glass" role="dialog" aria-label="שכבות">
+ <div class="lg"><div class="lr"><span class="lh">הבית שלי · <span id="homeName" class="mute"></span></span><span style="display:flex;gap:6px"><button id="homeSet" class="hb" type="button">קבע בית</button><button id="homeDel" class="hb" type="button" hidden>הסר</button></span></div></div>
  <div class="lg"><div class="lh">רקע</div><div class="seg" data-for="base"><button data-v="sat">תצ"א</button><button data-v="street">מפה</button><button data-v="dark">כהה</button></div></div>
  <div class="lg"><div class="lr"><span class="lh">מכ"ם גשם</span><button class="sw" data-for="src" data-on="ims" data-off="off" role="switch"></button></div>
   <div class="seg sub" data-for="src" data-hide="off"><button data-v="ims">בית דגן (השמ"ט)</button><button data-v="rv">אזורי (RainViewer)</button></div>
@@ -199,6 +201,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let saved={};try{saved=JSON.parse(localStorage.getItem('rr2')||'{}')}catch(e){}
 const save=()=>{try{localStorage.setItem('rr2',JSON.stringify(saved))}catch(e){}};
+const OLD_DEVICE=!!(saved.perV2||saved.per||saved.src);
 const pad=n=>String(n).padStart(2,'0');
 
 /* data branch of this repo (GitHub Pages: user.github.io/repo) */
@@ -524,11 +527,11 @@ async function openAt(lat,lon){
  renderObs(lat,lon);
  const loc=await renderIms(lat,lon);
  $('place').textContent=loc&&loc.d<15?loc.name:'נקודה במפה';
- if(km(lat,lon,HOME.lat,HOME.lon)<1)$('place').textContent=HOME.name;
+ if(HOME&&km(lat,lon,HOME.lat,HOME.lon)<1)$('place').textContent=HOME.name;
  renderTemp(lat,lon);renderWind(lat,lon);renderSea(lat,lon);
  try{await renderModels(lat,lon)}catch(err){$('rows').innerHTML=`<tr><td colspan="5" class="err">שגיאה בטעינת המודלים</td></tr>`}
 }
-map.on('click',e=>openAt(e.latlng.lat,e.latlng.lng));
+map.on('click',e=>{if(!pickHome)openAt(e.latlng.lat,e.latlng.lng)});
 $('close').onclick=()=>{$('sheet').classList.remove('open','full');if(marker){map.removeLayer(marker);marker=null}saved.pt=null;save()};
 $('grip').onclick=()=>$('sheet').classList.toggle('full');
 /* ---------------- my location (blue dot) ---------------- */
@@ -548,11 +551,33 @@ $('locate').onclick=()=>{if(mePos){map.setView(mePos,Math.max(map.getZoom(),11))
 try{if(saved.geo&&navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(r=>{if(r.state==='granted')startWatch()}).catch(()=>{})}catch(e){}
 
 /* ---------------- home: kibbutz Nitzanim (fixed) ---------------- */
-const HOME={name:'ניצנים',lat:31.7175,lon:34.6356};
-L.marker([HOME.lat,HOME.lon],{icon:L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div class="homeMk">⌂</div>'}),zIndexOffset:2000,keyboard:false})
- .bindTooltip('ניצנים',{direction:'top',offset:[0,-18],className:'homeLbl'})
- .on('click',e=>{L.DomEvent.stop(e);openAt(HOME.lat,HOME.lon)}).addTo(map);
-$('homeBtn').onclick=()=>{map.setView([HOME.lat,HOME.lon],Math.max(map.getZoom(),11));openAt(HOME.lat,HOME.lon)};
+/* ---------------- home: personal, per device ---------------- */
+// devices that used the app before personal homes existed belong to the owner -> Nitzanim
+if(saved.home===undefined)saved.home=OLD_DEVICE?{name:'ניצנים',lat:31.7175,lon:34.6356}:null,save();
+let HOME=saved.home,homeMk=null,pickHome=false;
+function drawHome(){
+ if(homeMk){map.removeLayer(homeMk);homeMk=null}
+ $('homeBtn').textContent=HOME?`⌂ ${HOME.name}`:'⌂ קבע בית';
+ $('homeSet').textContent=HOME?'שנה מיקום':'קבע בית';$('homeDel').hidden=!HOME;
+ $('homeName').textContent=HOME?HOME.name:'לא הוגדר';
+ if(!HOME)return;
+ homeMk=L.marker([HOME.lat,HOME.lon],{icon:L.divIcon({className:'',iconSize:[34,34],iconAnchor:[17,17],html:'<div class="homeMk">⌂</div>'}),zIndexOffset:2000,keyboard:false})
+  .bindTooltip(esc(HOME.name),{direction:'top',offset:[0,-18],className:'homeLbl'})
+  .on('click',e=>{L.DomEvent.stop(e);openAt(HOME.lat,HOME.lon)}).addTo(map);
+}
+function startPick(){pickHome=true;$('layers').classList.remove('open');toast('לחץ על המפה במקום של הבית שלך',6000);$('map').style.cursor='crosshair'}
+async function setHome(lat,lon){
+ pickHome=false;$('map').style.cursor='';
+ let name='הבית';
+ try{if(!imsFc){imsFc=await (await fetch(DATA+'ims_fc.json',{cache:'no-store'})).json();imsFc._t=Date.now()}
+  const l=imsFc.locations.map(l=>({n:l.name,d:km(lat,lon,l.lat,l.lon)})).sort((a,b)=>a.d-b.d)[0];if(l&&l.d<4)name=l.n}catch(e){}
+ HOME=saved.home={name,lat,lon};save();drawHome();toast(`הבית נקבע: ${name}`);openAt(lat,lon);
+}
+map.on('click',e=>{if(pickHome){setHome(e.latlng.lat,e.latlng.lng)}});
+$('homeBtn').onclick=()=>{if(!HOME){startPick();return}map.setView([HOME.lat,HOME.lon],Math.max(map.getZoom(),11));openAt(HOME.lat,HOME.lon)};
+$('homeSet').onclick=startPick;
+$('homeDel').onclick=()=>{HOME=saved.home=null;save();drawHome();toast('הבית הוסר')};
+drawHome();
 
 /* ---------------- charts ---------------- */
 const charts={};
@@ -577,7 +602,7 @@ const ro=new ResizeObserver(()=>['chIms','chMod','chTemp','chWind','chSea'].forE
 /* refresh when returning to the page */
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;loadRadar();loadObs();loadAlerts();if(saved.pt&&Date.now()-lastOpen>10*60e3)openAt(saved.pt[0],saved.pt[1])});
 setInterval(()=>{if(saved.pt&&!document.hidden)openAt(saved.pt[0],saved.pt[1])},30*60e3);
-map.setView([HOME.lat,HOME.lon],10);if(saved.pt)openAt(saved.pt[0],saved.pt[1]);
+if(HOME)map.setView([HOME.lat,HOME.lon],10);if(saved.pt)openAt(saved.pt[0],saved.pt[1]);
 drawScale();
 
 /* ---------------- layers panel controls ---------------- */
