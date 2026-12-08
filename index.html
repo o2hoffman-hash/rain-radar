@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="20261204112722">
+<meta name="build" content="20261208051142">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1620">
 <title>Anomaly Radar</title>
@@ -408,7 +408,7 @@ function renderNow(){
   <div class="mute" style="font-size:12px">מ"מ · "אתמול" = יממת גשם 08:00–08:00 · מדידה אחרונה ${esc((n0?.t||'').slice(11,16))}</div>${n0&&n0.rd0==null?'<div class="mute" style="font-size:12px;color:#ffcf00">יממת גשם חדשה התחילה ב-08:00 – ממתין למדידות הראשונות (השירות המטאורולוגי מפרסם בעיכוב של כ-20–30 דקות)</div>':''}${
   n0&&n0.days?`<div class="mute" style="font-size:12px;margin:10px 0 4px">ימי גשם אחרונים (08:00–08:00) · ${esc(n0.name)}</div><div class="dg">${
    n0.days.map(([d,v,ok])=>{const mx=Math.max(1,...n0.days.map(x=>x[1]||0));return `<div class="dc"><div class="db"><i style="height:${v?Math.max(4,v/mx*100):0}%"></i></div><b>${v==null?'—':v.toFixed(1)}${v!=null&&!ok?'*':''}</b><span>${esc(d.slice(8,10)+'/'+d.slice(5,7))}</span></div>`}).join('')
-  }</div>${n0.days.some(x=>x[1]!=null&&!x[2])?'<div class="mute" style="font-size:11px">* חסרים נתונים לחלק מהשעות</div>':''}`:''}`;
+  }</div>${(()=>{const v=n0.days.filter(x=>x[1]!=null),t=v.reduce((a,x)=>a+x[1],0),w=v.filter(x=>x[1]>=0.1).length,m=v.reduce((a,x)=>x[1]>a[1]?x:a,['',-1]);return v.length?`<div style="font-size:12px;margin:6px 0 2px;color:var(--fg,#cfd8e3)">סה"כ בתקופה: <b>${t.toFixed(1)} מ"מ</b> · ${w} ימי גשם${m[1]>0?` · שיא ${m[1].toFixed(1)} (${m[0].slice(8,10)}/${m[0].slice(5,7)})`:''}</div>`:''})()}${n0.days.some(x=>x[1]!=null&&!x[2])?'<div class="mute" style="font-size:11px">* חסרים נתונים לחלק מהשעות</div>':''}`:''}`;
  const tS=nearestSt(lat,lon,s=>s.td!=null),wS=nearestSt(lat,lon,s=>s.ws!=null);
  $('nowMore').innerHTML=(tS?`<div>🌡 ${tS.td.toFixed(1)}°C${tS.rh!=null?` · לחות ${Math.round(tS.rh)}%`:''} <span class="mute">· ${esc(tS.name)}</span></div>`:'')+
   (wS?`<div>💨 ${Math.round(wS.ws*3.6)} קמ"ש מ${dirTxt(wS.wd)}${wS.wsmax!=null?`, משבים ${Math.round(wS.wsmax*3.6)}`:''} <span class="mute">· ${esc(wS.name)}</span></div>`:'');
